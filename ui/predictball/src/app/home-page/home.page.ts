@@ -16,6 +16,7 @@ import { PredictionLeagueService } from '../services/prediction-league.service';
 import { MatchService } from '../services/match.service';
 import { BasketballService } from '../services/basketball.service';
 import { Competition as APICompetition } from '../models/competition';
+import { CompetitionEntry } from '../models/competition-entry';
 import { BasketballCompetition } from '../models/basketball';
 import { forkJoin, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
@@ -26,26 +27,26 @@ export interface CompetitionTableItem {
   id: string | number;
   code: string;
   name: string;
+  sport: string;
   score?: number;
   globalRank?: number;
   playersCount: number;
   currentStage: string;
   isRetired?: boolean;
-  isBasketball?: boolean;
 }
 
 interface TaskCompetition {
   id: string | number;
   name: string;
   code: string;
-  isBasketball: boolean;
+  sport: string;
 }
 
 interface Task {
   competitionId: string | number;
   competitionName: string;
   competitionCode: string;
-  isBasketball: boolean;
+  sport: string;
   matchday: number | string;
   startTime: Date;
   isPast: boolean;
@@ -82,7 +83,6 @@ export class HomePage implements OnInit {
   myCompetitions = new MatTableDataSource<CompetitionTableItem>();
   availableCompetitions = new MatTableDataSource<CompetitionTableItem>();
 
-  competitions: (APICompetition & { points?: number })[] = [];
   taskCompetitions: TaskCompetition[] = [];
   leagues: (PredictionLeague & { participants?: number; rank?: number })[] = [];
   globalLeagues: { [competitionId: number]: GlobalLeague } = {};
@@ -129,24 +129,36 @@ export class HomePage implements OnInit {
     this.currentUserId = parseInt(userId, 10);
 
     forkJoin({
-      allComps: this.competitionService.getAllCompetitions().pipe(catchError(() => of([] as APICompetition[]))),
+      footballEntries: this.competitionService.getSportCompetitions('football').pipe(catchError(() => of([] as CompetitionEntry[]))),
       basketballComps: this.basketballService.getCompetitions().pipe(catchError(() => of([] as BasketballCompetition[]))),
       userLeagues: this.userService.getYourLeagues(userId!).pipe(catchError(() => of(null)))
-    }).subscribe(({ allComps, basketballComps, userLeagues }) => {
+    }).pipe(
+      switchMap(({ footballEntries, basketballComps, userLeagues }) => {
+        // Catalog entries carry no season info, so fetch each competition's
+        // detail for current matchday/retired state. forkJoin([]) never emits,
+        // so guard the empty catalog.
+        const details$ = footballEntries.length === 0
+          ? of([] as (APICompetition | null)[])
+          : forkJoin(footballEntries.map(entry =>
+              this.competitionService.getCompetition(String(entry.id)).pipe(catchError(() => of(null as APICompetition | null)))
+            ));
+        return details$.pipe(map(details => ({ footballEntries, details, basketballComps, userLeagues })));
+      })
+    ).subscribe(({ footballEntries, details, basketballComps, userLeagues }) => {
       const myCompIds = new Set((userLeagues?.competitions || []).map(c => c.competitionId.toString()));
 
-      const mappedComps: CompetitionTableItem[] = allComps.map((c: APICompetition) => {
-        const isRetired = !c.currentSeason || !!c.currentSeason.isRetired;
+      const footballItems: CompetitionTableItem[] = footballEntries.map((entry, i) => {
+        const detail = details[i];
+        const isRetired = !detail || !detail.currentSeason || !!detail.currentSeason.isRetired;
         return {
-          id: c.id,
-          code: c.code,
-          name: c.name,
+          id: entry.id,
+          code: entry.code ?? String(entry.id),
+          name: entry.name,
+          sport: entry.sport,
           playersCount: 0,
           currentStage: isRetired
             ? 'Retired'
-            : (c.currentSeason?.currentMatchday != null ? `Matchday ${c.currentSeason.currentMatchday}` : 'Unknown'),
-          score: undefined,
-          globalRank: undefined,
+            : (detail?.currentSeason?.currentMatchday != null ? `Matchday ${detail.currentSeason.currentMatchday}` : 'Unknown'),
           isRetired
         };
       });
@@ -155,27 +167,25 @@ export class HomePage implements OnInit {
         id: c.id,
         code: c.id,
         name: c.name,
+        sport: 'basketball',
         playersCount: 0,
-        currentStage: 'Basketball',
-        score: undefined,
-        globalRank: undefined,
-        isBasketball: true
+        currentStage: 'Basketball'
       }));
 
+      const joinedFootball = footballItems.filter(c => myCompIds.has(c.id.toString()));
       const joinedBasketball = basketballItems.filter(c => myCompIds.has(c.id.toString()));
       const joinableBasketball = basketballItems.filter(c => !myCompIds.has(c.id.toString()));
 
-      this.myCompetitionsData = [...mappedComps.filter(c => myCompIds.has(c.id.toString())), ...joinedBasketball];
-      this.allCompetitionsData = [...mappedComps, ...joinableBasketball];
-      this.competitions = allComps.filter(c => myCompIds.has(c.id.toString()));
+      this.myCompetitionsData = [...joinedFootball, ...joinedBasketball];
+      this.allCompetitionsData = [...footballItems, ...joinableBasketball];
       this.taskCompetitions = [
-        ...this.competitions.map(c => ({ id: c.id as string | number, name: c.name, code: c.code, isBasketball: false })),
-        ...joinedBasketball.map(c => ({ id: c.id, name: c.name, code: c.code, isBasketball: true }))
+        ...joinedFootball.map(c => ({ id: c.id, name: c.name, code: c.code, sport: c.sport })),
+        ...joinedBasketball.map(c => ({ id: c.id, name: c.name, code: c.code, sport: c.sport }))
       ];
 
       this.updateTables();
 
-      [...mappedComps.filter(c => myCompIds.has(c.id.toString())), ...joinedBasketball].forEach(comp => {
+      [...joinedFootball, ...joinedBasketball].forEach(comp => {
         this.leagueService.getPredictionLeague(comp.id, 0).subscribe({
           next: (league: GlobalLeague) => {
             comp.playersCount = league.users.length;
@@ -210,6 +220,17 @@ export class HomePage implements OnInit {
     this.cdr.detectChanges();
   }
 
+  compRoute(sport: string, code: string | number): any[] {
+    if (sport === 'basketball') return ['/basketball'];
+    return ['/football/competition', code];
+  }
+
+  iconFor(sport: string): string {
+    if (sport === 'basketball') return 'sports_basketball';
+    if (sport === 'football') return 'sports_soccer';
+    return 'sports';
+  }
+
   openJoinModal(templateRef: TemplateRef<any>) {
     this.dialogRef = this.dialog.open(templateRef, {
       width: '600px',
@@ -229,8 +250,8 @@ export class HomePage implements OnInit {
     this.leagueService.joinGlobalLeague(comp.id, this.currentUserId.toString()).subscribe(() => {
       comp.playersCount++;
       this.myCompetitionsData.push({ ...comp, score: 0, globalRank: 0 });
-      this.taskCompetitions.push({ id: comp.id, name: comp.name, code: comp.code, isBasketball: !!comp.isBasketball });
-      if (comp.isBasketball) {
+      this.taskCompetitions.push({ id: comp.id, name: comp.name, code: comp.code, sport: comp.sport });
+      if (comp.sport === 'basketball') {
         this.loadBasketballStage(comp);
       }
       this.updateTables();
@@ -296,7 +317,7 @@ export class HomePage implements OnInit {
     }
 
     const tasksRequests = this.taskCompetitions.map(comp => {
-      if (comp.isBasketball) {
+      if (comp.sport === 'basketball') {
         return this.basketballService.getGames(String(comp.id)).pipe(
           catchError(() => of(null)),
           switchMap(res => {
@@ -351,7 +372,7 @@ export class HomePage implements OnInit {
       const fourteenDaysAgo = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
 
       taskResults.forEach((result: any) => {
-        if (result.comp?.isBasketball) {
+        if (result.comp?.sport === 'basketball') {
           const comp = result.comp as TaskCompetition;
           const gameDays: any[] = result.gameDays || [];
           const predictionsMap: { [matchId: number]: any } = {};
@@ -384,7 +405,7 @@ export class HomePage implements OnInit {
                 competitionId: comp.id,
                 competitionName: comp.name,
                 competitionCode: comp.code,
-                isBasketball: true,
+                sport: comp.sport,
                 matchday: this.formatGameDayLabel(g.day.gameDay),
                 startTime: g.firstMatchTime!,
                 isPast: g.firstMatchTime! <= oneDayFromNow,
@@ -498,7 +519,7 @@ export class HomePage implements OnInit {
               competitionId: comp.id,
               competitionName: comp.name,
               competitionCode: comp.code,
-              isBasketball: false,
+              sport: comp.sport,
               matchday: g.matchday,
               startTime: g.firstMatchTime,
               isPast: g.firstMatchTime <= oneDayFromNow,

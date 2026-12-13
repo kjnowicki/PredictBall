@@ -1,16 +1,20 @@
-import { Component, Inject, inject, Output, EventEmitter, ViewChild } from '@angular/core';
-import { RouterLink, RouterLinkActive, Router } from '@angular/router';
+import { Component, Inject, inject, Output, EventEmitter, ViewChild, OnInit, signal, computed } from '@angular/core';
+import { RouterLink, RouterLinkActive, Router, NavigationEnd } from '@angular/router';
 import { DOCUMENT } from '@angular/common';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatSidenavModule, MatSidenav } from '@angular/material/sidenav';
 import { MatListModule } from '@angular/material/list';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { map } from 'rxjs/operators';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { map, filter, catchError } from 'rxjs/operators';
+import { of } from 'rxjs';
+import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { UserService } from '../services/user.service';
+import { AdminService, SportInfo } from '../services/admin.service';
+import { SportPreferenceService } from '../services/sport-preference.service';
 
 @Component({
   selector: 'app-top-navigation',
@@ -20,6 +24,7 @@ import { UserService } from '../services/user.service';
     MatTabsModule,
     MatIconModule,
     MatButtonModule,
+    MatMenuModule,
     MatSidenavModule,
     MatListModule,
     MatToolbarModule
@@ -27,9 +32,21 @@ import { UserService } from '../services/user.service';
   templateUrl: './top-navigation.html',
   styleUrl: './top-navigation.css',
 })
-export class TopNavigation {
+export class TopNavigation implements OnInit {
   private breakpointObserver = inject(BreakpointObserver);
   private userService = inject(UserService);
+  private sportPreference = inject(SportPreferenceService);
+  private adminService = inject(AdminService);
+
+  sports = signal<SportInfo[]>([]);
+
+  sportLabel = computed(() => {
+    const code = this.sportPreference.sport();
+    const match = this.sports().find(s => s.code === code);
+    return match ? match.name : code.charAt(0).toUpperCase() + code.slice(1);
+  });
+
+  sportIcon = computed(() => this.iconFor(this.sportPreference.sport()));
 
   isMobile = toSignal(
     this.breakpointObserver.observe('(max-width: 719.98px)').pipe(
@@ -46,7 +63,33 @@ export class TopNavigation {
   constructor(
     private router: Router,
     @Inject(DOCUMENT) private document: Document
-  ) {}
+  ) {
+    // Deep links: sync the stored preference with the URL the app booted on,
+    // then keep following subsequent sport-page navigations.
+    this.sportPreference.syncFromUrl(this.router.url);
+    this.router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      takeUntilDestroyed()
+    ).subscribe(event => this.sportPreference.syncFromUrl(event.url));
+  }
+
+  ngOnInit(): void {
+    this.adminService.getSports().pipe(
+      catchError(() => of([] as SportInfo[]))
+    ).subscribe(sports => this.sports.set(sports));
+  }
+
+  selectSport(code: string): Promise<boolean> {
+    this.sportPreference.setSport(code);
+    this.sidenav?.close();
+    return this.router.navigate(code === 'basketball' ? ['/basketball'] : ['/home']);
+  }
+
+  iconFor(code: string): string {
+    if (code === 'basketball') return 'sports_basketball';
+    if (code === 'football') return 'sports_soccer';
+    return 'sports';
+  }
 
   logout() {
     this.userService.logout().subscribe({

@@ -15,7 +15,7 @@ import { PredictionLeagueService } from '../services/prediction-league.service';
 import { ScoringSystemService } from '../services/scoring-system.service';
 import { UserService } from '../services/user.service';
 import { BasketballService } from '../services/basketball.service';
-import { Competition as APICompetition } from '../models/competition';
+import { CompetitionEntry } from '../models/competition-entry';
 import { BasketballCompetition, BasketballGame } from '../models/basketball';
 import { Match } from '../models';
 import { PredictionTileComponent } from '../prediction-tile-component/prediction.tile.component';
@@ -24,7 +24,7 @@ import { catchError, map, switchMap } from 'rxjs/operators';
 
 export interface JoinedMatchTile {
   match: Match;
-  competition: APICompetition;
+  competition: CompetitionEntry;
   competitionName: string;
   competitionCode: string;
   prediction?: any;
@@ -137,9 +137,9 @@ export class CompetitionsPage implements OnInit, OnDestroy {
     forkJoin({
       userLeagues: this.userService.getYourLeagues(this.userId),
       user: this.userService.getUser(this.userId).pipe(catchError(() => of(null))),
-      allComps: this.competitionService.getAllCompetitions().pipe(catchError(() => of([] as APICompetition[]))),
+      footballEntries: this.competitionService.getSportCompetitions('football').pipe(catchError(() => of([] as CompetitionEntry[]))),
       basketballComps: this.basketballService.getCompetitions().pipe(catchError(() => of([] as BasketballCompetition[])))
-    }).subscribe(({ userLeagues, user, allComps, basketballComps }) => {
+    }).subscribe(({ userLeagues, user, footballEntries, basketballComps }) => {
       const userPrefs = user?.leagueViewPreferences || {};
       const myCompIds = new Set((userLeagues?.competitions || []).map(c => c.competitionId.toString()));
       if (myCompIds.size === 0) {
@@ -152,11 +152,9 @@ export class CompetitionsPage implements OnInit, OnDestroy {
         return;
       }
 
-      const footballIds = new Set([...myCompIds].filter(id => /^\d+$/.test(id)));
-      const basketballIds = new Set([...myCompIds].filter(id => !/^\d+$/.test(id)));
-
-      const joinedComps = allComps.filter(c => footballIds.has(c.id.toString()));
-      const joinedBasketballComps = (basketballComps || []).filter(c => basketballIds.has(c.id));
+      // Membership in each sport's catalog decides the sport, not the id shape.
+      const joinedComps = footballEntries.filter(c => myCompIds.has(c.id.toString()));
+      const joinedBasketballComps = (basketballComps || []).filter(c => myCompIds.has(c.id.toString()));
 
       if (joinedComps.length === 0 && joinedBasketballComps.length === 0) {
         this.tiles = [];
@@ -169,7 +167,7 @@ export class CompetitionsPage implements OnInit, OnDestroy {
       }
 
       this.joinedCompetitions = [
-        ...joinedComps.map(c => ({ id: c.id, name: c.name, code: c.code })),
+        ...joinedComps.map(c => ({ id: c.id, name: c.name, code: c.code ?? String(c.id) })),
         ...joinedBasketballComps.map(c => ({ id: c.id, name: c.name, code: c.id }))
       ];
       this.selectedCompIds = this.joinedCompetitions.map(c => c.id.toString());
@@ -177,7 +175,7 @@ export class CompetitionsPage implements OnInit, OnDestroy {
       const compRequests = joinedComps.map(comp => {
         return forkJoin({
           comp: of(comp),
-          matches: this.matchService.getMatchSchedule('football', comp.code).pipe(
+          matches: this.matchService.getMatchSchedule('football', comp.code ?? String(comp.id)).pipe(
             catchError(() => of([] as Match[])),
             map(res => Array.isArray(res) ? res : [])
           ),
@@ -188,7 +186,7 @@ export class CompetitionsPage implements OnInit, OnDestroy {
             catchError(() => of({ casualMatchIds: [], byMatchday: {} }))
           )
         }).pipe(
-          switchMap(({ comp, matches, powerups, casualData }: { comp: APICompetition, matches: Match[], powerups: any, casualData: any }) => {
+          switchMap(({ comp, matches, powerups, casualData }: { comp: CompetitionEntry, matches: Match[], powerups: any, casualData: any }) => {
             if (matches.length === 0) {
               return of({ comp, matches, predictions: {}, powerups, casualMatchIds: new Set<number>() });
             }
@@ -264,7 +262,7 @@ export class CompetitionsPage implements OnInit, OnDestroy {
               match,
               competition: comp,
               competitionName: comp.name,
-              competitionCode: comp.code,
+              competitionCode: comp.code ?? String(comp.id),
               prediction: predictions[match.id],
               availablePowerups: mdPowerups,
               powerupsData,

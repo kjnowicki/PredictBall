@@ -18,10 +18,6 @@ export class CompetitionService {
     return this.api.get<CompetitionEntry[]>(`sport/${sport}/competitions`);
   }
 
-  getAllCompetitions(): Observable<Competition[]> {
-    return this.api.get<Competition[]>('competitions');
-  }
-
   getPredictions(userId: string, compId: string, matchIds: number[]): Observable<any[]> {
     return this.api.post<any[]>(`user/${userId}/competition/${compId}/predictions`, { matchIds });
   }
