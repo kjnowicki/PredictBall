@@ -1,6 +1,11 @@
 package models
 
-import "time"
+import (
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"time"
+)
 
 type User struct {
 	ID                    int             `json:"id"`
@@ -103,9 +108,28 @@ type PredictionLeague struct {
 	IsCasual bool   `json:"isCasual,omitempty"`
 }
 
+// CompetitionIDRef identifies a competition: a numeric football-data.org ID
+// or a virtual basketball code such as "NBA". It is serialized as a string;
+// legacy files storing numeric IDs are accepted when reading.
+type CompetitionIDRef string
+
+func (c *CompetitionIDRef) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err == nil {
+		*c = CompetitionIDRef(s)
+		return nil
+	}
+	var n int
+	if err := json.Unmarshal(data, &n); err == nil {
+		*c = CompetitionIDRef(strconv.Itoa(n))
+		return nil
+	}
+	return fmt.Errorf("competitionId must be a string or a number")
+}
+
 type UserCompetitionLeagues struct {
-	CompetitionID int   `json:"competitionId"`
-	LeagueIDs     []int `json:"leagueIds"`
+	CompetitionID CompetitionIDRef `json:"competitionId"`
+	LeagueIDs     []int            `json:"leagueIds"`
 }
 
 type LeagueUser struct {
@@ -131,6 +155,10 @@ type Prediction struct {
 	HomeScore int `json:"homeScore"`
 	AwayScore int `json:"awayScore"`
 	ScorerID  int `json:"scorerId"`
+	// Winner holds the predicted winning team ID for winner-only
+	// predictions (basketball). 0 means the prediction is not a
+	// winner prediction.
+	Winner int `json:"winner,omitempty"`
 }
 
 type ScoringSystem struct {
@@ -141,6 +169,7 @@ type ScoringSystem struct {
 	Scorer         int `json:"scorer"`
 	Result         int `json:"result"`
 	BothScorers    int `json:"bothScorers"`
+	WinnerPoints   int `json:"winnerPoints"`
 }
 
 type Player struct {
