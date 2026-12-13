@@ -67,3 +67,19 @@ func RegisteredSportCodes() []string {
 	}
 	return codes
 }
+
+// SportInfo describes a registered sport for frontend consumers (the admin
+// panel's sport dropdown and the top-bar sport selector).
+type SportInfo struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+// RegisteredSports lists all registered sports in registry order.
+func RegisteredSports() []SportInfo {
+	sports := make([]SportInfo, 0, len(sportRegistry))
+	for _, sport := range sportRegistry {
+		sports = append(sports, SportInfo{Code: sport.Code(), Name: sport.Name()})
+	}
+	return sports
+}

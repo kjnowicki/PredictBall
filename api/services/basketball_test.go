@@ -72,6 +72,16 @@ func espnScoreboardBody(events ...basketball.Event) basketball.Scoreboard {
 	return basketball.Scoreboard{Events: events}
 }
 
+// registerNBATestLeague registers NBA in the unified catalog of the
+// chdir'd test service. Basketball competitions are no longer in code, so
+// every test that resolves "NBA" must register it first.
+func registerNBATestLeague(t *testing.T, svc *PredictballAPIService) {
+	t.Helper()
+	if err := svc.AddBasketballCompetition(context.Background(), "NBA", "NBA", "nba"); err != nil {
+		t.Fatalf("failed to register test NBA league: %v", err)
+	}
+}
+
 func TestFetchESPNScoreboard_FetchesDayByDayAndMerges(t *testing.T) {
 	// Window covers ET days 2026-12-10 through 2026-12-12.
 	from := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)

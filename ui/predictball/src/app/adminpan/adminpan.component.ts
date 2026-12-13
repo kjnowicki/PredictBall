@@ -13,7 +13,19 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDividerModule } from '@angular/material/divider';
-import { AdminService, AdminCompetition, StatsSummary, AdminUserDetail, EndpointStat } from '../services/admin.service';
+import { AdminService, AdminCompetition, SportInfo, StatsSummary, AdminUserDetail, EndpointStat } from '../services/admin.service';
+
+// A competition queued in the add modal. Football entries come from the
+// Football-Data picker (numeric id); other sports are registered manually
+// with a competition code as id.
+export interface StagedCompetition {
+  id: string;
+  name: string;
+  sport: string;
+  slug?: string;
+  emblem?: string;
+  areaName?: string;
+}
 
 @Component({
   selector: 'app-adminpan',
@@ -152,6 +164,7 @@ export class AdminpanComponent implements OnInit {
   loadAllInitialData(): void {
     this.loadSupportedCompetitions();
     this.loadAvailableCompetitions();
+    this.loadSports();
     this.loadStats();
     this.loadUsers();
   }
@@ -254,11 +267,33 @@ export class AdminpanComponent implements OnInit {
     });
   }
 
+  // Sports available for registration (GET /sports)
+  sports: SportInfo[] = [];
+  addModalSport = 'football';
+
+  // Manual registration form for non-football sports (e.g. basketball)
+  basketballCompId = '';
+  basketballCompName = '';
+  basketballCompSlug = '';
+  basketballStagedError = '';
+
   // Temporary Staging Queue for New Competitions
-  stagedCompetitions: AdminCompetition[] = [];
+  stagedCompetitions: StagedCompetition[] = [];
   selectedCompToAdd: AdminCompetition | null = null;
   isSubmittingStaged = false;
   submitStagedError = '';
+
+  loadSports(): void {
+    this.adminService.getSports().subscribe({
+      next: (data) => {
+        this.sports = data || [];
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.cdr.markForCheck();
+      }
+    });
+  }
 
   loadAvailableCompetitions(): void {
     this.adminService.getAvailableCompetitions().subscribe({
@@ -278,6 +313,11 @@ export class AdminpanComponent implements OnInit {
     this.stagedCompetitions = [];
     this.selectedCompToAdd = null;
     this.submitStagedError = '';
+    this.addModalSport = 'football';
+    this.basketballCompId = '';
+    this.basketballCompName = '';
+    this.basketballCompSlug = '';
+    this.basketballStagedError = '';
     if (this.availableCompetitions.length === 0) {
       this.loadAvailableCompetitions();
     }
@@ -289,6 +329,7 @@ export class AdminpanComponent implements OnInit {
     this.stagedCompetitions = [];
     this.selectedCompToAdd = null;
     this.submitStagedError = '';
+    this.basketballStagedError = '';
     this.cdr.markForCheck();
   }
 
@@ -297,32 +338,68 @@ export class AdminpanComponent implements OnInit {
   }
 
   unsupportedAvailableCompetitions(): AdminCompetition[] {
-    return this.availableCompetitions.filter(c => 
-      !this.isCompSupported(c) && 
-      !this.stagedCompetitions.some(staged => staged.id === c.id)
+    return this.availableCompetitions.filter(c =>
+      !this.isCompSupported(c) &&
+      !this.stagedCompetitions.some(staged => staged.sport === 'football' && staged.id === String(c.id))
     );
   }
 
   stageSelectedCompetition(): void {
     if (!this.selectedCompToAdd) return;
-    const alreadyStaged = this.stagedCompetitions.some(c => c.id === this.selectedCompToAdd!.id);
+    const comp = this.selectedCompToAdd;
+    const alreadyStaged = this.stagedCompetitions.some(c => c.sport === 'football' && c.id === String(comp.id));
     if (!alreadyStaged) {
-      this.stagedCompetitions.push(this.selectedCompToAdd);
+      this.stagedCompetitions.push({
+        id: String(comp.id),
+        name: comp.name,
+        sport: 'football',
+        emblem: comp.emblem,
+        areaName: comp.area ? comp.area.name : undefined
+      });
     }
     this.selectedCompToAdd = null;
     this.cdr.markForCheck();
   }
 
   stageCompetition(comp: AdminCompetition): void {
-    const alreadyStaged = this.stagedCompetitions.some(c => c.id === comp.id);
+    const alreadyStaged = this.stagedCompetitions.some(c => c.sport === 'football' && c.id === String(comp.id));
     if (!alreadyStaged) {
-      this.stagedCompetitions.push(comp);
+      this.stagedCompetitions.push({
+        id: String(comp.id),
+        name: comp.name,
+        sport: 'football',
+        emblem: comp.emblem,
+        areaName: comp.area ? comp.area.name : undefined
+      });
     }
     this.cdr.markForCheck();
   }
 
-  removeFromStaging(comp: AdminCompetition): void {
-    this.stagedCompetitions = this.stagedCompetitions.filter(c => c.id !== comp.id);
+  stageBasketballCompetition(): void {
+    const id = this.basketballCompId.trim();
+    if (!id) {
+      this.basketballStagedError = 'Competition code is required.';
+      this.cdr.markForCheck();
+      return;
+    }
+    this.basketballStagedError = '';
+    const alreadyStaged = this.stagedCompetitions.some(c => c.sport === this.addModalSport && c.id === id);
+    if (!alreadyStaged) {
+      this.stagedCompetitions.push({
+        id,
+        name: this.basketballCompName.trim() || id,
+        sport: this.addModalSport,
+        slug: this.basketballCompSlug.trim() || id.toLowerCase()
+      });
+    }
+    this.basketballCompId = '';
+    this.basketballCompName = '';
+    this.basketballCompSlug = '';
+    this.cdr.markForCheck();
+  }
+
+  removeFromStaging(item: StagedCompetition): void {
+    this.stagedCompetitions = this.stagedCompetitions.filter(c => !(c.id === item.id && c.sport === item.sport));
     this.cdr.markForCheck();
   }
 
@@ -337,7 +414,7 @@ export class AdminpanComponent implements OnInit {
     let hasError = false;
 
     this.stagedCompetitions.forEach(comp => {
-      this.adminService.addCompetition(comp.id).subscribe({
+      this.adminService.addCompetition(comp.id, { sport: comp.sport, name: comp.name, slug: comp.slug }).subscribe({
         next: () => {
           completedCount++;
           if (completedCount === total && !hasError) {

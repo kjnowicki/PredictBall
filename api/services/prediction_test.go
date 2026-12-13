@@ -20,6 +20,7 @@ func TestPutPrediction_BasketballWinnerValidation(t *testing.T) {
 		))
 	}
 	svc, _ := newBasketballTestService(t, handler)
+	registerNBATestLeague(t, svc)
 	ctx := context.Background()
 
 	t.Run("winner outside the matchup is rejected", func(t *testing.T) {

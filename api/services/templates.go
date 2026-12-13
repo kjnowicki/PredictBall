@@ -272,6 +272,10 @@ func (s *TemplateService) GetBasketballCompetitions(ctx context.Context) ([]Bask
 	return []BasketballLeague{{ID: "NBA", Name: "NBA", Sport: "nba"}}, nil
 }
 
+func (s *TemplateService) AddBasketballCompetition(ctx context.Context, compID, name, espnSlug string) error {
+	return nil
+}
+
 func (s *TemplateService) GetBasketballGames(ctx context.Context, compID string) (*BasketballGamesResponse, error) {
 	today := time.Now().Format("2006-01-02")
 	return &BasketballGamesResponse{

@@ -36,6 +36,11 @@ export interface AdminCompetition {
   };
 }
 
+export interface SportInfo {
+  code: string;
+  name: string;
+}
+
 export interface EndpointStat {
   endpoint: string;
   totalCount: number;
@@ -130,8 +135,12 @@ export class AdminService {
     return this.api.get<AdminCompetition[]>('admin/available-competitions');
   }
 
-  addCompetition(id: string | number): Observable<AdminCompetition> {
-    return this.api.post<AdminCompetition>('admin/competition/add', { id: String(id) });
+  getSports(): Observable<SportInfo[]> {
+    return this.api.get<SportInfo[]>('sports');
+  }
+
+  addCompetition(id: string | number, opts?: { sport?: string; name?: string; slug?: string }): Observable<any> {
+    return this.api.post<any>('admin/competition/add', { id: String(id), ...opts });
   }
 
   getCompetitionDetail(compId: string | number): Observable<AdminCompetition> {

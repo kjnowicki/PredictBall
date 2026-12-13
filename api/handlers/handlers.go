@@ -878,24 +878,53 @@ func (h *APIHandler) HandleGetAvailableCompetitions(w http.ResponseWriter, r *ht
 	WriteJSON(w, http.StatusOK, comps)
 }
 
+func (h *APIHandler) HandleGetSports(w http.ResponseWriter, r *http.Request) {
+	WriteJSON(w, http.StatusOK, services.RegisteredSports())
+}
+
 func (h *APIHandler) HandleAddCompetition(w http.ResponseWriter, r *http.Request) {
 	if !h.authorizeAdmin(r) {
 		http.Error(w, "Forbidden: invalid admin token", http.StatusForbidden)
 		return
 	}
 	var req struct {
-		ID string `json:"id"`
+		ID    string `json:"id"`
+		Sport string `json:"sport"`
+		Name  string `json:"name"`
+		Slug  string `json:"slug"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.ID == "" {
 		http.Error(w, "bad request: id is required", http.StatusBadRequest)
 		return
 	}
-	comp, err := h.Service.AddCompetition(r.Context(), req.ID)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+
+	sport := strings.ToLower(strings.TrimSpace(req.Sport))
+	if sport == "" {
+		sport = models.SportFootball
+	}
+
+	switch sport {
+	case models.SportFootball:
+		comp, err := h.Service.AddCompetition(r.Context(), req.ID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		WriteJSON(w, http.StatusOK, comp)
+	case models.SportBasketball:
+		if err := h.Service.AddBasketballCompetition(r.Context(), req.ID, req.Name, req.Slug); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		WriteJSON(w, http.StatusOK, map[string]string{
+			"message":       "competition registered",
+			"competitionId": req.ID,
+			"sport":         sport,
+		})
+	default:
+		http.Error(w, "bad request: unknown sport", http.StatusBadRequest)
 		return
 	}
-	WriteJSON(w, http.StatusOK, comp)
 }
 
 func (h *APIHandler) HandleGetAdminCompetitionDetail(w http.ResponseWriter, r *http.Request) {
@@ -1100,6 +1129,7 @@ func RegisterRoutes(mux *http.ServeMux, h *APIHandler) http.Handler {
 
 	mux.HandleFunc("GET /competitions", h.HandleGetCompetitions)
 	mux.HandleFunc("GET /competition/{id}", h.HandleGetCompetition)
+	mux.HandleFunc("GET /sports", h.HandleGetSports)
 
 	mux.HandleFunc("GET /basketball/competitions", h.HandleGetBasketballCompetitions)
 	mux.HandleFunc("GET /basketball/competitions/{compId}/games", h.HandleGetBasketballGames)

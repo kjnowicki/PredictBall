@@ -18,11 +18,19 @@ func jsonResponse(status int, body string) *http.Response {
 	}
 }
 
-func TestSportForCode_ResolvesBasketballCompetitionsLocally(t *testing.T) {
+func TestSportForCode_ResolvesRegisteredBasketballCompetitions(t *testing.T) {
+	svc, _ := newBasketballTestService(t, func(req *http.Request) *http.Response {
+		return jsonResponse(http.StatusOK, `{}`)
+	})
+	registerNBATestLeague(t, svc)
+
 	for _, code := range []string{"NBA", "nba", "Nba"} {
 		if got := SportForCode(code); got != models.SportBasketball {
 			t.Errorf("SportForCode(%q) = %q, want %q", code, got, models.SportBasketball)
 		}
+	}
+	if got := SportForCode("EuroLeague"); got != models.SportFootball {
+		t.Errorf("SportForCode(unregistered) = %q, want football fallback", got)
 	}
 }
 
@@ -51,6 +59,11 @@ func TestRegisteredSports_ContainsFootballAndBasketball(t *testing.T) {
 }
 
 func TestSportProvider_PowerupsCapability(t *testing.T) {
+	svc, _ := newBasketballTestService(t, func(req *http.Request) *http.Response {
+		return jsonResponse(http.StatusOK, `{}`)
+	})
+	registerNBATestLeague(t, svc)
+
 	if !SportProviderFor("2001").SupportsPowerups() {
 		t.Error("football must support power-ups")
 	}
@@ -64,6 +77,7 @@ func TestGetMatch_BasketballMatchCarriesSportField(t *testing.T) {
 		event := espnFixtureEvent("pre", "401", "2026-12-13T18:00Z", "2", "14", "0", "0")
 		return jsonBodyResponse(http.StatusOK, espnScoreboardBody(event))
 	})
+	registerNBATestLeague(t, svc)
 
 	match, err := svc.GetMatch(context.Background(), "NBA", "401")
 	if err != nil {

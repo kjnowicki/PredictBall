@@ -19,31 +19,48 @@ import (
 
 const espnBaseURL = "https://site.api.espn.com/apis/site/v2/sports/basketball"
 
-// BasketballLeague is a virtual basketball competition served by the ESPN adapter.
-// Unlike football competitions, basketball leagues are registered in code, not
-// through the football-data.org driven admin flow.
+// BasketballLeague is a basketball competition served by the ESPN adapter.
+// Leagues are registered through the unified competition catalog
+// (data/competitions.json) via the admin panel, not in code.
 type BasketballLeague struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Sport string `json:"sport"`
 }
 
-var basketballLeagues = []BasketballLeague{
-	{ID: "NBA", Name: "NBA", Sport: "nba"},
-}
-
-func GetBasketballLeagues() []BasketballLeague {
-	out := make([]BasketballLeague, len(basketballLeagues))
-	copy(out, basketballLeagues)
-	return out
-}
-
 func basketballLeagueFor(code string) *BasketballLeague {
-	for i := range basketballLeagues {
-		if strings.EqualFold(basketballLeagues[i].ID, code) {
-			return &basketballLeagues[i]
-		}
+	entry := catalogEntryFor(code)
+	if entry == nil || entry.Sport != models.SportBasketball {
+		return nil
 	}
+	return &BasketballLeague{ID: entry.ID, Name: entry.Name, Sport: entry.Source.Slug}
+}
+
+// AddBasketballCompetition registers a basketball competition in the unified
+// catalog and creates its global league file. Name and slug default to the
+// competition ID (slug lower-cased) when empty.
+func (s *PredictballAPIService) AddBasketballCompetition(ctx context.Context, compID, name, espnSlug string) error {
+	if strings.TrimSpace(compID) == "" {
+		return fmt.Errorf("competition id is required")
+	}
+	if strings.TrimSpace(name) == "" {
+		name = compID
+	}
+	if strings.TrimSpace(espnSlug) == "" {
+		espnSlug = strings.ToLower(compID)
+	}
+
+	entry := models.CompetitionEntry{
+		ID:     compID,
+		Name:   name,
+		Sport:  models.SportBasketball,
+		Source: models.CompetitionSource{Type: "espn", Slug: espnSlug},
+	}
+	if err := upsertCompetitionCatalog(entry); err != nil {
+		return fmt.Errorf("failed to write competition catalog: %w", err)
+	}
+
+	s.ensureBasketballLeagueData(compID)
 	return nil
 }
 
@@ -428,7 +445,13 @@ func (s *PredictballAPIService) GetBasketballGames(ctx context.Context, compID s
 }
 
 func (s *PredictballAPIService) GetBasketballCompetitions(ctx context.Context) ([]BasketballLeague, error) {
-	return GetBasketballLeagues(), nil
+	out := []BasketballLeague{}
+	for _, entry := range readCompetitionCatalog() {
+		if entry.Sport == models.SportBasketball {
+			out = append(out, BasketballLeague{ID: entry.ID, Name: entry.Name, Sport: entry.Source.Slug})
+		}
+	}
+	return out, nil
 }
 
 // getBasketballMatch looks a match up in the cumulative schedule cache.
