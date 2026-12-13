@@ -114,6 +114,11 @@ type PredictionLeague struct {
 type CompetitionIDRef string
 
 func (c *CompetitionIDRef) UnmarshalJSON(data []byte) error {
+	// json.Unmarshal of null into a string is a silent no-op, so null must
+	// be rejected explicitly to keep the "string or number" contract.
+	if string(data) == "null" {
+		return fmt.Errorf("competitionId must be a string or a number")
+	}
 	var s string
 	if err := json.Unmarshal(data, &s); err == nil {
 		*c = CompetitionIDRef(s)
