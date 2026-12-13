@@ -118,42 +118,12 @@
           <div *ngIf="!isLoadingCompetitions && supportedCompetitions.length > 0" class="competitions-grid">
             <div *ngFor="let comp of supportedCompetitions" class="comp-card mat-elevation-z2">
               <div class="comp-card-header">
-                <img [src]="comp.emblem || 'assets/default-emblem.png'" [alt]="comp.name" class="comp-emblem" />
+                <mat-icon class="comp-emblem-icon">emoji_events</mat-icon>
                 <div class="comp-info">
                   <h3>{{ comp.name }}</h3>
                   <div class="comp-tags">
-                    <span class="status-chip chip-code">{{ comp.code }}</span>
-                    <span *ngIf="comp.area" class="status-chip chip-area">
-                      <img *ngIf="comp.area.flag" [src]="comp.area.flag" class="flag-icon" />
-                      {{ comp.area.name }}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="comp-card-body">
-                <div class="season-section">
-                  <span class="section-label">
-                    {{ (comp.currentSeason?.isFinished || comp.currentSeason?.isRetired) ? 'Last Season:' : 'Current Active Season:' }}
-                  </span>
-                  <div *ngIf="comp.currentSeason" class="season-box highlight" [class.retired-box]="comp.currentSeason.isRetired">
-                    <div class="season-row">
-                      <div><strong>Season ID:</strong> #{{ comp.currentSeason.id }}</div>
-                      <div>
-                        <span *ngIf="comp.currentSeason.isRetired" class="status-chip chip-retired">🛑 Retired</span>
-                        <span *ngIf="!comp.currentSeason.isRetired && comp.currentSeason.isFinished" class="status-chip chip-finished">🏁 Finished</span>
-                        <span *ngIf="!comp.currentSeason.isRetired && !comp.currentSeason.isFinished" class="status-chip chip-active">🟢 Active</span>
-                      </div>
-                    </div>
-                    <div class="season-row">
-                      <strong>Duration:</strong> {{ comp.currentSeason.startDate }} to {{ comp.currentSeason.endDate }}
-                    </div>
-                    <div class="season-row">
-                      <strong>Current Matchday:</strong> {{ comp.currentSeason.currentMatchday }}
-                    </div>
-                  </div>
-                  <div *ngIf="!comp.currentSeason" class="season-box">
-                    <em>No season details cached.</em>
+                    <span class="status-chip chip-sport">{{ comp.sport }}</span>
+                    <span *ngIf="comp.code" class="status-chip chip-code">{{ comp.code }}</span>
                   </div>
                 </div>
               </div>
@@ -168,16 +138,16 @@
               </div>
 
               <div class="admin-action-grid">
-                <button mat-stroked-button class="admin-btn btn-seasons" (click)="viewCompetitionDetail(comp)">
+                <button *ngIf="comp.sport === 'football'" mat-stroked-button class="admin-btn btn-seasons" (click)="viewCompetitionDetail(comp)">
                   <mat-icon>info</mat-icon> Seasons
                 </button>
-                <button *ngIf="!comp.currentSeason?.isRetired" mat-stroked-button class="admin-btn btn-motw" (click)="onGenerateCasualMatches(comp)" [disabled]="casualActionLoading[getCompKey(comp)]" title="Generate semi-random Match of the Week selection">
+                <button *ngIf="comp.sport === 'football'" mat-stroked-button class="admin-btn btn-motw" (click)="onGenerateCasualMatches(comp)" [disabled]="casualActionLoading[getCompKey(comp)]" title="Generate semi-random Match of the Week selection">
                   <mat-icon>star</mat-icon> Matches of Week
                 </button>
-                <button *ngIf="!comp.currentSeason?.isRetired" mat-stroked-button class="admin-btn btn-sync" (click)="onInitCasualLeague(comp)" [disabled]="casualActionLoading[getCompKey(comp)]" title="Initialize/Sync Global Casual League (C.json)">
+                <button *ngIf="comp.sport === 'football'" mat-stroked-button class="admin-btn btn-sync" (click)="onInitCasualLeague(comp)" [disabled]="casualActionLoading[getCompKey(comp)]" title="Initialize/Sync Global Casual League (C.json)">
                   <mat-icon>style</mat-icon> Sync C.json
                 </button>
-                <button *ngIf="!comp.currentSeason?.isRetired && comp.currentSeason?.isFinished" mat-flat-button class="admin-btn btn-retire" (click)="openRetireModal(comp)">
+                <button *ngIf="comp.sport === 'football'" mat-flat-button class="admin-btn btn-retire" (click)="openRetireModal(comp)">
                   <mat-icon>stop_circle</mat-icon> Retire
                 </button>
                 <button mat-flat-button class="admin-btn btn-remove" (click)="openDeleteCompModal(comp)">
@@ -485,8 +455,20 @@
         </div>
 
         <div class="modal-body">
-          <p class="text-muted" style="margin-bottom: 1rem;">Select available competitions fetched from Football-Data API <code>/v4/competitions</code>, add them to the queue, and submit to initialize:</p>
-          
+          <p class="text-muted" style="margin-bottom: 1rem;">Choose a sport, add competitions to the queue, and submit to register them. Football competitions are picked from the Football-Data API; other sports are registered manually with their competition code.</p>
+
+          <!-- Sport Selection -->
+          <div class="staging-select-box" style="margin-bottom: 1rem;">
+            <label style="display: block; margin-bottom: 0.5rem; color: #e2e8f0;"><strong>Select Sport</strong></label>
+            <mat-form-field appearance="outline" style="max-width: 320px;">
+              <mat-label>Sport</mat-label>
+              <mat-select [(ngModel)]="addModalSport">
+                <mat-option *ngFor="let s of sports" [value]="s.code">{{ s.name }}</mat-option>
+              </mat-select>
+            </mat-form-field>
+          </div>
+
+          <div *ngIf="addModalSport === 'football'">
           <!-- Step 1: Selection Control -->
           <div class="staging-select-box">
             <label style="display: block; margin-bottom: 0.5rem; color: #e2e8f0;"><strong>Step 1: Select Competition</strong></label>
@@ -510,14 +492,14 @@
           <div class="staged-section">
             <div style="margin-bottom: 0.75rem;">
               <h4 style="margin: 0; color: #a5b4fc;">Step 2 & 3: Staged Competitions Queue ({{ stagedCompetitions.length }})</h4>
-              <span *ngIf="stagedCompetitions.length === 0" class="text-muted">No competitions staged yet. Select from dropdown above or pick from list below.</span>
+              <span *ngIf="stagedCompetitions.length === 0" class="text-muted">{{ addModalSport === 'football' ? 'No competitions staged yet. Select from the dropdown above or pick from the list below.' : 'No competitions staged yet. Add one using the form above.' }}</span>
             </div>
 
             <div *ngIf="stagedCompetitions.length > 0" class="staged-items-grid">
               <mat-chip-set>
                 <mat-chip *ngFor="let item of stagedCompetitions" (removed)="removeFromStaging(item)">
-                  <img [src]="item.emblem || 'assets/default-emblem.png'" class="emblem-xs" style="margin-right: 4px;" />
-                  <strong>{{ item.name }}</strong> ({{ item.code }})
+                  <span class="status-chip chip-code" style="margin-right: 6px;">{{ item.sport }}</span>
+                  <strong>{{ item.name }}</strong> ({{ item.id }})
                   <button matChipRemove><mat-icon>cancel</mat-icon></button>
                 </mat-chip>
               </mat-chip-set>
@@ -562,6 +544,39 @@
                 No competitions match "{{ competitionSearch }}".
               </div>
             </div>
+          </div>
+          </div>
+
+          <!-- Manual registration for basketball -->
+          <div *ngIf="addModalSport === 'basketball'" class="staging-select-box">
+            <label style="display: block; margin-bottom: 0.5rem; color: #e2e8f0;"><strong>Step 1: Register Basketball Competition</strong></label>
+            <p class="text-muted" style="margin: 0 0 0.75rem;">Enter the competition code used by the ESPN API (e.g. <code>NBA</code>). Display name is optional; the ESPN slug defaults to the lowercased competition code.</p>
+            <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: flex-start;">
+              <mat-form-field appearance="outline">
+                <mat-label>Competition code / ID</mat-label>
+                <input matInput type="text" [(ngModel)]="basketballCompId" placeholder="NBA" />
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Display name (optional)</mat-label>
+                <input matInput type="text" [(ngModel)]="basketballCompName" placeholder="National Basketball Association" />
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>ESPN slug (optional)</mat-label>
+                <input matInput type="text" [(ngModel)]="basketballCompSlug" placeholder="nba" />
+              </mat-form-field>
+              <button mat-flat-button color="primary" (click)="stageBasketballCompetition()">
+                <mat-icon>add</mat-icon> Add to Queue
+              </button>
+            </div>
+            <div *ngIf="basketballStagedError" class="alert-banner alert-error" style="margin-top: 0.5rem;">
+              <mat-icon>error_outline</mat-icon>
+              <span>{{ basketballStagedError }}</span>
+            </div>
+          </div>
+
+          <!-- Future sports without a registration flow yet -->
+          <div *ngIf="addModalSport !== 'football' && addModalSport !== 'basketball'" class="empty-state">
+            Competition registration for this sport is not available yet.
           </div>
 
           <div *ngIf="submitStagedError" class="alert-banner alert-error">

@@ -14,7 +14,9 @@ import { PredictionService } from '../services/prediction.service';
 import { PredictionLeagueService } from '../services/prediction-league.service';
 import { ScoringSystemService } from '../services/scoring-system.service';
 import { UserService } from '../services/user.service';
-import { Competition as APICompetition } from '../models/competition';
+import { BasketballService } from '../services/basketball.service';
+import { CompetitionEntry } from '../models/competition-entry';
+import { BasketballCompetition, BasketballGame } from '../models/basketball';
 import { Match } from '../models';
 import { PredictionTileComponent } from '../prediction-tile-component/prediction.tile.component';
 import { forkJoin, of } from 'rxjs';
@@ -22,7 +24,7 @@ import { catchError, map, switchMap } from 'rxjs/operators';
 
 export interface JoinedMatchTile {
   match: Match;
-  competition: APICompetition;
+  competition: CompetitionEntry;
   competitionName: string;
   competitionCode: string;
   prediction?: any;
@@ -30,6 +32,13 @@ export interface JoinedMatchTile {
   powerupsData?: any;
   isMatchOfTheWeek: boolean;
   rawSelectedMatchdayMatchesCount: number;
+}
+
+export interface BasketballTile {
+  game: BasketballGame;
+  competitionId: string;
+  competitionName: string;
+  prediction?: any;
 }
 
 @Component({
@@ -51,6 +60,7 @@ export interface JoinedMatchTile {
 })
 export class CompetitionsPage implements OnInit, OnDestroy {
   tiles: JoinedMatchTile[] = [];
+  basketballTiles: BasketballTile[] = [];
   joinedCompetitions: { id: string | number; name: string; code: string }[] = [];
   selectedCompIds: string[] = [];
 
@@ -68,6 +78,7 @@ export class CompetitionsPage implements OnInit, OnDestroy {
   private leagueService = inject(PredictionLeagueService);
   private scoringSystemService = inject(ScoringSystemService);
   private userService = inject(UserService);
+  private basketballService = inject(BasketballService);
   private document = inject(DOCUMENT);
   private cdr = inject(ChangeDetectorRef);
   private router = inject(Router);
@@ -104,7 +115,7 @@ export class CompetitionsPage implements OnInit, OnDestroy {
       return;
     }
 
-    this.scoringSystemService.getScoringSystem().subscribe({
+    this.scoringSystemService.getScoringSystem('football').subscribe({
       next: sys => {
         this.scoringSystem = sys;
       },
@@ -126,12 +137,14 @@ export class CompetitionsPage implements OnInit, OnDestroy {
     forkJoin({
       userLeagues: this.userService.getYourLeagues(this.userId),
       user: this.userService.getUser(this.userId).pipe(catchError(() => of(null))),
-      allComps: this.competitionService.getAllCompetitions().pipe(catchError(() => of([])))
-    }).subscribe(({ userLeagues, user, allComps }) => {
+      footballEntries: this.competitionService.getSportCompetitions('football').pipe(catchError(() => of([] as CompetitionEntry[]))),
+      basketballComps: this.basketballService.getCompetitions().pipe(catchError(() => of([] as BasketballCompetition[])))
+    }).subscribe(({ userLeagues, user, footballEntries, basketballComps }) => {
       const userPrefs = user?.leagueViewPreferences || {};
       const myCompIds = new Set((userLeagues?.competitions || []).map(c => c.competitionId.toString()));
       if (myCompIds.size === 0) {
         this.tiles = [];
+        this.basketballTiles = [];
         this.joinedCompetitions = [];
         this.selectedCompIds = [];
         this.loading = false;
@@ -139,10 +152,13 @@ export class CompetitionsPage implements OnInit, OnDestroy {
         return;
       }
 
-      const joinedComps = allComps.filter(c => myCompIds.has(c.id.toString()));
+      // Membership in each sport's catalog decides the sport, not the id shape.
+      const joinedComps = footballEntries.filter(c => myCompIds.has(c.id.toString()));
+      const joinedBasketballComps = (basketballComps || []).filter(c => myCompIds.has(c.id.toString()));
 
-      if (joinedComps.length === 0) {
+      if (joinedComps.length === 0 && joinedBasketballComps.length === 0) {
         this.tiles = [];
+        this.basketballTiles = [];
         this.joinedCompetitions = [];
         this.selectedCompIds = [];
         this.loading = false;
@@ -150,13 +166,16 @@ export class CompetitionsPage implements OnInit, OnDestroy {
         return;
       }
 
-      this.joinedCompetitions = joinedComps.map(c => ({ id: c.id, name: c.name, code: c.code }));
+      this.joinedCompetitions = [
+        ...joinedComps.map(c => ({ id: c.id, name: c.name, code: c.code ?? String(c.id) })),
+        ...joinedBasketballComps.map(c => ({ id: c.id, name: c.name, code: c.id }))
+      ];
       this.selectedCompIds = this.joinedCompetitions.map(c => c.id.toString());
 
       const compRequests = joinedComps.map(comp => {
         return forkJoin({
           comp: of(comp),
-          matches: this.matchService.getMatchSchedule(comp.code).pipe(
+          matches: this.matchService.getMatchSchedule('football', comp.code ?? String(comp.id)).pipe(
             catchError(() => of([] as Match[])),
             map(res => Array.isArray(res) ? res : [])
           ),
@@ -167,7 +186,7 @@ export class CompetitionsPage implements OnInit, OnDestroy {
             catchError(() => of({ casualMatchIds: [], byMatchday: {} }))
           )
         }).pipe(
-          switchMap(({ comp, matches, powerups, casualData }: { comp: APICompetition, matches: Match[], powerups: any, casualData: any }) => {
+          switchMap(({ comp, matches, powerups, casualData }: { comp: CompetitionEntry, matches: Match[], powerups: any, casualData: any }) => {
             if (matches.length === 0) {
               return of({ comp, matches, predictions: {}, powerups, casualMatchIds: new Set<number>() });
             }
@@ -192,10 +211,30 @@ export class CompetitionsPage implements OnInit, OnDestroy {
         );
       });
 
-      forkJoin(compRequests).subscribe(results => {
+      const basketballRequests = joinedBasketballComps.map(comp => {
+        return this.basketballService.getGames(comp.id).pipe(
+          catchError(() => of(null)),
+          switchMap(res => {
+            const gameDays = res?.gameDays || [];
+            const matchIds = gameDays.flatMap((d: any) => d.games.map((g: any) => g.id));
+            if (matchIds.length === 0) {
+              return of({ comp, gameDays: [] as any[], predictions: [] as any[] });
+            }
+            return this.competitionService.getPredictions(this.userId!, comp.id, matchIds).pipe(
+              catchError(() => of([] as any[])),
+              map(predictions => ({ comp, gameDays, predictions: Array.isArray(predictions) ? predictions : [] }))
+            );
+          })
+        );
+      });
+
+      forkJoin({
+        football: compRequests,
+        basketball: basketballRequests
+      }).subscribe(({ football, basketball }) => {
         const allTiles: JoinedMatchTile[] = [];
 
-        results.forEach(({ comp, matches, predictions, powerups, casualMatchIds }: any) => {
+        football.forEach(({ comp, matches, predictions, powerups, casualMatchIds }: any) => {
           const powerupsData = powerups && powerups.matchdays ? powerups : { season: '2024', matchdays: [] };
           const pref = userPrefs[comp.id.toString()] ?? (comp.code ? userPrefs[comp.code] : undefined);
           const viewOnlyCasual = pref !== undefined ? !!pref : false;
@@ -223,7 +262,7 @@ export class CompetitionsPage implements OnInit, OnDestroy {
               match,
               competition: comp,
               competitionName: comp.name,
-              competitionCode: comp.code,
+              competitionCode: comp.code ?? String(comp.id),
               prediction: predictions[match.id],
               availablePowerups: mdPowerups,
               powerupsData,
@@ -233,9 +272,27 @@ export class CompetitionsPage implements OnInit, OnDestroy {
           });
         });
 
+        const bbTiles: BasketballTile[] = [];
+        basketball.forEach(({ comp, gameDays, predictions }: any) => {
+          const predictionsMap: { [matchId: number]: any } = {};
+          (predictions || []).forEach((p: any) => { predictionsMap[p.matchId] = p; });
+          (gameDays || []).forEach((day: any) => {
+            (day.games || []).forEach((game: BasketballGame) => {
+              bbTiles.push({
+                game,
+                competitionId: comp.id,
+                competitionName: comp.name,
+                prediction: predictionsMap[game.id]
+              });
+            });
+          });
+        });
+
         allTiles.sort((a, b) => new Date(a.match.startTime).getTime() - new Date(b.match.startTime).getTime());
+        bbTiles.sort((a, b) => new Date(a.game.startTime).getTime() - new Date(b.game.startTime).getTime());
 
         this.tiles = allTiles;
+        this.basketballTiles = bbTiles;
         this.loading = false;
         this.cdr.detectChanges();
       });
@@ -280,6 +337,24 @@ export class CompetitionsPage implements OnInit, OnDestroy {
     });
   }
 
+  get visibleBasketballTiles(): BasketballTile[] {
+    const now = new Date();
+    const yesterday = new Date(now);
+    yesterday.setDate(yesterday.getDate() - 1);
+    yesterday.setHours(0, 0, 0, 0);
+
+    const futureLimit = new Date(now);
+    futureLimit.setDate(futureLimit.getDate() + this.futureDaysToShow);
+    futureLimit.setHours(23, 59, 59, 999);
+
+    return this.basketballTiles
+      .filter(t => this.selectedCompIds.length === 0 || this.selectedCompIds.includes(t.competitionId))
+      .filter(t => {
+        const gTime = new Date(t.game.startTime);
+        return gTime >= yesterday && gTime <= futureLimit;
+      });
+  }
+
   get hasMoreMatches(): boolean {
     const now = new Date();
     const futureLimit = new Date(now);
@@ -290,7 +365,59 @@ export class CompetitionsPage implements OnInit, OnDestroy {
       this.selectedCompIds.length === 0 || this.selectedCompIds.includes(t.competition.id.toString())
     );
 
-    return compFiltered.some(t => new Date(t.match.startTime) > futureLimit);
+    const bbFiltered = this.basketballTiles.filter(t =>
+      this.selectedCompIds.length === 0 || this.selectedCompIds.includes(t.competitionId)
+    );
+
+    return compFiltered.some(t => new Date(t.match.startTime) > futureLimit)
+      || bbFiltered.some(t => new Date(t.game.startTime) > futureLimit);
+  }
+
+  get winnerPoints(): number {
+    return this.scoringSystem?.winnerPoints ?? this.scoringSystem?.result ?? 0;
+  }
+
+  isFinishedGame(game: BasketballGame): boolean {
+    return game.status === 'FINISHED';
+  }
+
+  isLiveGame(game: BasketballGame): boolean {
+    return game.status === 'LIVE';
+  }
+
+  isGameLocked(game: BasketballGame): boolean {
+    return game.status !== 'SCHEDULED' || new Date(game.startTime).getTime() <= Date.now();
+  }
+
+  actualWinnerOf(game: BasketballGame): number {
+    if (game.homeScore > game.awayScore) return game.homeTeam.id;
+    if (game.awayScore > game.homeScore) return game.awayTeam.id;
+    return 0;
+  }
+
+  predictedWinnerOf(tile: BasketballTile): number {
+    return tile.prediction ? tile.prediction.winner || 0 : 0;
+  }
+
+  wasPickCorrect(tile: BasketballTile): boolean {
+    const winner = this.predictedWinnerOf(tile);
+    return winner !== 0 && winner === this.actualWinnerOf(tile.game);
+  }
+
+  pickWinner(tile: BasketballTile, teamId: number): void {
+    if (!this.userId || this.isGameLocked(tile.game)) return;
+
+    this.competitionService.savePrediction(this.userId, tile.competitionId, tile.game.id, {
+      userId: parseInt(this.userId, 10),
+      matchId: tile.game.id,
+      winner: teamId
+    }).subscribe({
+      next: saved => {
+        tile.prediction = { ...(tile.prediction || {}), ...(saved || {}), matchId: tile.game.id };
+        this.cdr.detectChanges();
+      },
+      error: err => console.error('Error saving basketball prediction:', err)
+    });
   }
 
   loadMore() {

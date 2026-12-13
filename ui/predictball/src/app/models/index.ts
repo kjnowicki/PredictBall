@@ -70,6 +70,7 @@ export interface Prediction {
   homeScore: number;
   awayScore: number;
   scorerId: number;
+  winner?: number;
 }
 
 export interface ScoringSystem {
@@ -79,6 +80,7 @@ export interface ScoringSystem {
   exactScore: number;
   scorer: number;
   bothScorers: number;
+  winnerPoints?: number;
 }
 
 export interface Team {
@@ -87,7 +89,7 @@ export interface Team {
 }
 
 export interface UserCompetitionLeagues {
-  competitionId: number;
+  competitionId: string | number;
   leagueIds: number[];
 }
 

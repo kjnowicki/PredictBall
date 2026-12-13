@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiService } from './api.service';
 import { Competition } from '../models/competition';
+import { CompetitionEntry } from '../models/competition-entry';
 
 @Injectable({
   providedIn: 'root'
@@ -13,8 +14,8 @@ export class CompetitionService {
     return this.api.get<Competition>(`competition/${competitionCode}`);
   }
 
-  getAllCompetitions(): Observable<Competition[]> {
-    return this.api.get<Competition[]>('competitions');
+  getSportCompetitions(sport: string): Observable<CompetitionEntry[]> {
+    return this.api.get<CompetitionEntry[]>(`sport/${sport}/competitions`);
   }
 
   getPredictions(userId: string, compId: string, matchIds: number[]): Observable<any[]> {

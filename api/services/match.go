@@ -131,6 +131,10 @@ func (s *PredictballAPIService) GetMatchDetails(ctx context.Context, matchID str
 }
 
 func (s *PredictballAPIService) GetMatch(ctx context.Context, compCode string, matchID string) (*models.Match, error) {
+	if SportForCode(compCode) == models.SportBasketball {
+		return s.getBasketballMatch(ctx, basketballLeagueFor(compCode), matchID)
+	}
+
 	compID, err := s.ResolveCompetitionID(ctx, compCode)
 	if err != nil {
 		return nil, err
@@ -141,6 +145,7 @@ func (s *PredictballAPIService) GetMatch(ctx context.Context, compCode string, m
 		idNum, _ := strconv.Atoi(matchID)
 		return &models.Match{
 			ID:     idNum,
+			Sport:  models.SportFootball,
 			Status: models.StatusScheduled,
 		}, nil
 	}
@@ -181,6 +186,7 @@ func (s *PredictballAPIService) GetMatch(ctx context.Context, compCode string, m
 
 	match := &models.Match{
 		ID:         apiMatch.ID,
+		Sport:      models.SportFootball,
 		Matchday:   apiMatch.Matchday,
 		Stage:      apiMatch.Stage,
 		HomeTeamID: apiMatch.HomeTeam.ID,

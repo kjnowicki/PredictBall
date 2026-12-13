@@ -9,7 +9,7 @@ import { ScoringSystem } from '../models';
 export class ScoringSystemService {
   private api = inject(ApiService);
 
-  getScoringSystem(): Observable<ScoringSystem> {
-    return this.api.get<ScoringSystem>('scoring-system');
+  getScoringSystem(sport: string): Observable<ScoringSystem> {
+    return this.api.get<ScoringSystem>(`sport/${sport}/scoring-system`);
   }
 }

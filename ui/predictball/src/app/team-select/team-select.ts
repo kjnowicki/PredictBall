@@ -60,7 +60,7 @@ export class TeamSelect implements OnInit {
       return;
     }
 
-    this.matchService.getMatchSchedule(this.data.competitionCode).subscribe({
+    this.matchService.getMatchSchedule('football', this.data.competitionCode).subscribe({
       next: schedule => {
         const getTeamId = (team: any) => team?.id || team?.teamId;
         const homeId = getTeamId(this.data.homeTeam);

@@ -14,7 +14,10 @@ import { UserService } from '../services/user.service';
 import { CompetitionService } from '../services/competition.service';
 import { PredictionLeagueService } from '../services/prediction-league.service';
 import { MatchService } from '../services/match.service';
+import { BasketballService } from '../services/basketball.service';
 import { Competition as APICompetition } from '../models/competition';
+import { CompetitionEntry } from '../models/competition-entry';
+import { BasketballCompetition } from '../models/basketball';
 import { forkJoin, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { PredictionLeague, GlobalLeague } from '../models/predictball.models';
@@ -24,6 +27,7 @@ export interface CompetitionTableItem {
   id: string | number;
   code: string;
   name: string;
+  sport: string;
   score?: number;
   globalRank?: number;
   playersCount: number;
@@ -31,10 +35,18 @@ export interface CompetitionTableItem {
   isRetired?: boolean;
 }
 
+interface TaskCompetition {
+  id: string | number;
+  name: string;
+  code: string;
+  sport: string;
+}
+
 interface Task {
-  competitionId: number;
+  competitionId: string | number;
   competitionName: string;
   competitionCode: string;
+  sport: string;
   matchday: number | string;
   startTime: Date;
   isPast: boolean;
@@ -71,7 +83,7 @@ export class HomePage implements OnInit {
   myCompetitions = new MatTableDataSource<CompetitionTableItem>();
   availableCompetitions = new MatTableDataSource<CompetitionTableItem>();
 
-  competitions: (APICompetition & { points?: number })[] = [];
+  taskCompetitions: TaskCompetition[] = [];
   leagues: (PredictionLeague & { participants?: number; rank?: number })[] = [];
   globalLeagues: { [competitionId: number]: GlobalLeague } = {};
   userLeaguesMap: { [competitionId: number]: number[] } = {};
@@ -89,6 +101,7 @@ export class HomePage implements OnInit {
   private competitionService = inject(CompetitionService);
   private leagueService = inject(PredictionLeagueService);
   private matchService = inject(MatchService);
+  private basketballService = inject(BasketballService);
   private document = inject(DOCUMENT);
   private platformId = inject(PLATFORM_ID);
   private cdr = inject(ChangeDetectorRef);
@@ -115,49 +128,81 @@ export class HomePage implements OnInit {
     
     this.currentUserId = parseInt(userId, 10);
 
-    this.competitionService.getAllCompetitions().subscribe(allComps => {
-      this.userService.getYourLeagues(userId!).subscribe(userLeagues => {
-        const myCompIds = new Set((userLeagues.competitions || []).map(c => c.competitionId.toString()));
+    forkJoin({
+      footballEntries: this.competitionService.getSportCompetitions('football').pipe(catchError(() => of([] as CompetitionEntry[]))),
+      basketballComps: this.basketballService.getCompetitions().pipe(catchError(() => of([] as BasketballCompetition[]))),
+      userLeagues: this.userService.getYourLeagues(userId!).pipe(catchError(() => of(null)))
+    }).pipe(
+      switchMap(({ footballEntries, basketballComps, userLeagues }) => {
+        // Catalog entries carry no season info, so fetch each competition's
+        // detail for current matchday/retired state. forkJoin([]) never emits,
+        // so guard the empty catalog.
+        const details$ = footballEntries.length === 0
+          ? of([] as (APICompetition | null)[])
+          : forkJoin(footballEntries.map(entry =>
+              this.competitionService.getCompetition(String(entry.id)).pipe(catchError(() => of(null as APICompetition | null)))
+            ));
+        return details$.pipe(map(details => ({ footballEntries, details, basketballComps, userLeagues })));
+      })
+    ).subscribe(({ footballEntries, details, basketballComps, userLeagues }) => {
+      const myCompIds = new Set((userLeagues?.competitions || []).map(c => c.competitionId.toString()));
 
-        const mappedComps: CompetitionTableItem[] = allComps.map((c: APICompetition) => {
-          const isRetired = !c.currentSeason || !!c.currentSeason.isRetired;
-          return {
-            id: c.id,
-            code: c.code,
-            name: c.name,
-            playersCount: 0,
-            currentStage: isRetired
-              ? 'Retired'
-              : (c.currentSeason?.currentMatchday != null ? `Matchday ${c.currentSeason.currentMatchday}` : 'Unknown'),
-            score: undefined,
-            globalRank: undefined,
-            isRetired
-          };
-        });
-
-        this.myCompetitionsData = mappedComps.filter(c => myCompIds.has(c.id.toString()));
-        this.allCompetitionsData = mappedComps;
-        this.competitions = allComps.filter(c => myCompIds.has(c.id.toString()));
-
-        this.updateTables();
-
-        mappedComps.forEach(comp => {
-          this.leagueService.getPredictionLeague(comp.id, 0).subscribe({
-            next: (league: GlobalLeague) => {
-              comp.playersCount = league.users.length;
-              const sortedUsers = [...league.users].sort((a, b) => (b.points || 0) - (a.points || 0));
-              const userInLeague = sortedUsers.find(u => u.userId === Number(userId));
-              comp.score = userInLeague ? userInLeague.points : undefined;
-              const userIndex = sortedUsers.findIndex(u => u.userId === Number(userId));
-              comp.globalRank = userIndex !== -1 ? userIndex + 1 : undefined;
-              this.updateTables();
-            },
-            error: () => { }
-          });
-        });
-
-        this.loadTasks(userId!);
+      const footballItems: CompetitionTableItem[] = footballEntries.map((entry, i) => {
+        const detail = details[i];
+        const isRetired = !detail || !detail.currentSeason || !!detail.currentSeason.isRetired;
+        return {
+          id: entry.id,
+          code: entry.code ?? String(entry.id),
+          name: entry.name,
+          sport: entry.sport,
+          playersCount: 0,
+          currentStage: isRetired
+            ? 'Retired'
+            : (detail?.currentSeason?.currentMatchday != null ? `Matchday ${detail.currentSeason.currentMatchday}` : 'Unknown'),
+          isRetired
+        };
       });
+
+      const basketballItems: CompetitionTableItem[] = basketballComps.map(c => ({
+        id: c.id,
+        code: c.id,
+        name: c.name,
+        sport: 'basketball',
+        playersCount: 0,
+        currentStage: 'Basketball'
+      }));
+
+      const joinedFootball = footballItems.filter(c => myCompIds.has(c.id.toString()));
+      const joinedBasketball = basketballItems.filter(c => myCompIds.has(c.id.toString()));
+      const joinableBasketball = basketballItems.filter(c => !myCompIds.has(c.id.toString()));
+
+      this.myCompetitionsData = [...joinedFootball, ...joinedBasketball];
+      this.allCompetitionsData = [...footballItems, ...joinableBasketball];
+      this.taskCompetitions = [
+        ...joinedFootball.map(c => ({ id: c.id, name: c.name, code: c.code, sport: c.sport })),
+        ...joinedBasketball.map(c => ({ id: c.id, name: c.name, code: c.code, sport: c.sport }))
+      ];
+
+      this.updateTables();
+
+      [...joinedFootball, ...joinedBasketball].forEach(comp => {
+        this.leagueService.getPredictionLeague(comp.id, 0).subscribe({
+          next: (league: GlobalLeague) => {
+            comp.playersCount = league.users.length;
+            const sortedUsers = [...league.users].sort((a, b) => (b.points || 0) - (a.points || 0));
+            const userInLeague = sortedUsers.find(u => u.userId === Number(userId));
+            comp.score = userInLeague ? userInLeague.points : undefined;
+            const userIndex = sortedUsers.findIndex(u => u.userId === Number(userId));
+            comp.globalRank = userIndex !== -1 ? userIndex + 1 : undefined;
+            this.updateTables();
+          },
+          error: () => { }
+        });
+      });
+
+      joinedBasketball.forEach(comp => this.loadBasketballStage(comp));
+
+      this.loadTasks(userId!);
     });
   }
 
@@ -173,6 +218,17 @@ export class HomePage implements OnInit {
       : this.allCompetitionsData.filter(c => !myCompIds.has(c.id.toString()) && !c.isRetired);
     this.availableCompetitions.data = availableFiltered;
     this.cdr.detectChanges();
+  }
+
+  compRoute(sport: string, code: string | number): any[] {
+    if (sport === 'basketball') return ['/basketball'];
+    return ['/football/competition', code];
+  }
+
+  iconFor(sport: string): string {
+    if (sport === 'basketball') return 'sports_basketball';
+    if (sport === 'football') return 'sports_soccer';
+    return 'sports';
   }
 
   openJoinModal(templateRef: TemplateRef<any>) {
@@ -194,14 +250,30 @@ export class HomePage implements OnInit {
     this.leagueService.joinGlobalLeague(comp.id, this.currentUserId.toString()).subscribe(() => {
       comp.playersCount++;
       this.myCompetitionsData.push({ ...comp, score: 0, globalRank: 0 });
-      const apiComp = this.allCompetitionsData.find(c => c.id === comp.id);
-      if (apiComp) {
-        this.competitions.push(apiComp as any);
+      this.taskCompetitions.push({ id: comp.id, name: comp.name, code: comp.code, sport: comp.sport });
+      if (comp.sport === 'basketball') {
+        this.loadBasketballStage(comp);
       }
       this.updateTables();
       if (this.currentUserId) {
         this.loadTasks(this.currentUserId.toString());
       }
+    });
+  }
+
+  formatGameDayLabel(day: string): string {
+    const d = new Date(day + 'T12:00:00Z');
+    return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  }
+
+  private loadBasketballStage(item: CompetitionTableItem) {
+    this.basketballService.getGames(String(item.id)).subscribe({
+      next: res => {
+        const day = (res.gameDays || []).find(d => d.games.some(g => g.status !== 'FINISHED'));
+        item.currentStage = day ? this.formatGameDayLabel(day.gameDay) : 'No upcoming games';
+        this.updateTables();
+      },
+      error: () => { }
     });
   }
 
@@ -238,15 +310,32 @@ export class HomePage implements OnInit {
   }
 
   loadTasks(userId: string) {
-    if (this.competitions.length === 0) {
+    if (this.taskCompetitions.length === 0) {
       this.tasks = [];
       this.cdr.detectChanges();
       return;
     }
 
-    const tasksRequests = this.competitions.map(comp => {
+    const tasksRequests = this.taskCompetitions.map(comp => {
+      if (comp.sport === 'basketball') {
+        return this.basketballService.getGames(String(comp.id)).pipe(
+          catchError(() => of(null)),
+          switchMap(res => {
+            const gameDays = res?.gameDays || [];
+            const matchIds = gameDays.flatMap((d: any) => d.games.map((g: any) => g.id));
+            if (matchIds.length === 0) {
+              return of({ comp, gameDays: [] as any[], predictions: [] as any[] });
+            }
+            return this.competitionService.getPredictions(userId, String(comp.id), matchIds).pipe(
+              catchError(() => of([] as any[])),
+              map(predictions => ({ comp, gameDays, predictions: Array.isArray(predictions) ? predictions : [] }))
+            );
+          })
+        );
+      }
+
       return forkJoin({
-        matches: this.matchService.getMatchSchedule(comp.code).pipe(
+        matches: this.matchService.getMatchSchedule('football', comp.code).pipe(
           catchError(() => of([] as Match[])),
           map(matches => (Array.isArray(matches) ? matches : []))
         ),
@@ -280,8 +369,54 @@ export class HomePage implements OnInit {
       const allTasks: Task[] = [];
       const now = new Date();
       const oneDayFromNow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      const fourteenDaysAgo = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
 
-      taskResults.forEach(({ comp, matches, predictions, casualMatchIds }) => {
+      taskResults.forEach((result: any) => {
+        if (result.comp?.sport === 'basketball') {
+          const comp = result.comp as TaskCompetition;
+          const gameDays: any[] = result.gameDays || [];
+          const predictionsMap: { [matchId: number]: any } = {};
+          (result.predictions || []).forEach((p: any) => { predictionsMap[p.matchId] = p; });
+
+          const groupSummaries = gameDays
+            .map(day => {
+              const games: any[] = day.games || [];
+              const unfinished = games.filter((g: any) => g.status !== 'FINISHED');
+              let firstMatchTime: Date | null = null;
+              for (const g of games) {
+                const t = new Date(g.startTime);
+                if (!firstMatchTime || t < firstMatchTime) firstMatchTime = t;
+              }
+              return { day, unfinished, firstMatchTime };
+            })
+            .filter(g => g.unfinished.length > 0 && g.firstMatchTime && g.firstMatchTime >= fourteenDaysAgo)
+            .sort((a, b) => a.firstMatchTime!.getTime() - b.firstMatchTime!.getTime())
+            .slice(0, 2);
+
+          groupSummaries.forEach(g => {
+            let missingCount = 0;
+            g.day.games.forEach((game: any) => {
+              if (game.status === 'FINISHED') return;
+              const p = predictionsMap[game.id];
+              if (!p || !p.winner) missingCount++;
+            });
+            if (missingCount > 0) {
+              allTasks.push({
+                competitionId: comp.id,
+                competitionName: comp.name,
+                competitionCode: comp.code,
+                sport: comp.sport,
+                matchday: this.formatGameDayLabel(g.day.gameDay),
+                startTime: g.firstMatchTime!,
+                isPast: g.firstMatchTime! <= oneDayFromNow,
+                predictionsMissingCount: missingCount
+              });
+            }
+          });
+          return;
+        }
+
+        const { comp, matches, predictions, casualMatchIds } = result;
         const safeMatches = Array.isArray(matches) ? matches : [];
         const safePredictions = Array.isArray(predictions) ? predictions : [];
         const casualSet = new Set(casualMatchIds);
@@ -338,7 +473,6 @@ export class HomePage implements OnInit {
           });
         });
 
-        const fourteenDaysAgo = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
         const unfinishedGroups = groupSummaries
           .filter(g => g.hasUnfinished && g.firstMatchTime >= fourteenDaysAgo)
           .sort((a, b) => a.firstMatchTime.getTime() - b.firstMatchTime.getTime());
@@ -385,6 +519,7 @@ export class HomePage implements OnInit {
               competitionId: comp.id,
               competitionName: comp.name,
               competitionCode: comp.code,
+              sport: comp.sport,
               matchday: g.matchday,
               startTime: g.firstMatchTime,
               isPast: g.firstMatchTime <= oneDayFromNow,
