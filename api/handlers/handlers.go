@@ -247,17 +247,6 @@ func WriteJSON(w http.ResponseWriter, status int, data any) {
 	json.NewEncoder(w).Encode(data)
 }
 
-func (h *APIHandler) HandleGetMatchSchedule(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	season := r.URL.Query().Get("season")
-	schedule, err := h.Service.GetMatchSchedule(r.Context(), id, season)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	WriteJSON(w, http.StatusOK, schedule)
-}
-
 func (h *APIHandler) HandleRetireSeason(w http.ResponseWriter, r *http.Request) {
 	if !h.authorizeAdmin(r) {
 		http.Error(w, "Forbidden: invalid or missing admin token", http.StatusForbidden)
@@ -287,17 +276,6 @@ func (h *APIHandler) HandleRetireSeason(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
-func (h *APIHandler) HandleGetMatch(w http.ResponseWriter, r *http.Request) {
-	compId := r.PathValue("compId")
-	matchId := r.PathValue("matchId")
-	match, err := h.Service.GetMatch(r.Context(), compId, matchId)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	WriteJSON(w, http.StatusOK, match)
-}
-
 func (h *APIHandler) HandleGetMatchDetails(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	details, err := h.Service.GetMatchDetails(r.Context(), id)
@@ -308,15 +286,6 @@ func (h *APIHandler) HandleGetMatchDetails(w http.ResponseWriter, r *http.Reques
 	WriteJSON(w, http.StatusOK, details)
 }
 
-func (h *APIHandler) HandleGetCompetitions(w http.ResponseWriter, r *http.Request) {
-	comps, err := h.Service.GetCompetitions(r.Context())
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	WriteJSON(w, http.StatusOK, comps)
-}
-
 func (h *APIHandler) HandleGetCompetition(w http.ResponseWriter, r *http.Request) {
 	code := r.PathValue("id")
 	comp, err := h.Service.GetCompetition(r.Context(), code)
@@ -325,25 +294,6 @@ func (h *APIHandler) HandleGetCompetition(w http.ResponseWriter, r *http.Request
 		return
 	}
 	WriteJSON(w, http.StatusOK, comp)
-}
-
-func (h *APIHandler) HandleGetBasketballCompetitions(w http.ResponseWriter, r *http.Request) {
-	leagues, err := h.Service.GetBasketballCompetitions(r.Context())
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	WriteJSON(w, http.StatusOK, leagues)
-}
-
-func (h *APIHandler) HandleGetBasketballGames(w http.ResponseWriter, r *http.Request) {
-	compID := r.PathValue("compId")
-	games, err := h.Service.GetBasketballGames(r.Context(), compID)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	WriteJSON(w, http.StatusOK, games)
 }
 
 func (h *APIHandler) HandleJoinGlobalLeague(w http.ResponseWriter, r *http.Request) {
@@ -813,15 +763,6 @@ func (h *APIHandler) HandlePutPowerups(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, data)
 }
 
-func (h *APIHandler) HandleGetScoringSystem(w http.ResponseWriter, r *http.Request) {
-	system, err := h.Service.GetScoringSystem(r.Context())
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	WriteJSON(w, http.StatusOK, system)
-}
-
 func (h *APIHandler) HandleGetTeamDetails(w http.ResponseWriter, r *http.Request) {
 	idStr := r.PathValue("id")
 	id, err := strconv.Atoi(idStr)
@@ -1133,16 +1074,16 @@ func (h *APIHandler) HandleUpdateLeagueViewPreference(w http.ResponseWriter, r *
 }
 
 func RegisterRoutes(mux *http.ServeMux, h *APIHandler) http.Handler {
-	mux.HandleFunc("GET /competition/{id}/match-schedule", h.HandleGetMatchSchedule)
 	mux.HandleFunc("GET /match-details/{id}", h.HandleGetMatchDetails)
-	mux.HandleFunc("GET /competition/{compId}/match/{matchId}", h.HandleGetMatch)
-
-	mux.HandleFunc("GET /competitions", h.HandleGetCompetitions)
 	mux.HandleFunc("GET /competition/{id}", h.HandleGetCompetition)
 	mux.HandleFunc("GET /sports", h.HandleGetSports)
 
-	mux.HandleFunc("GET /basketball/competitions", h.HandleGetBasketballCompetitions)
-	mux.HandleFunc("GET /basketball/competitions/{compId}/games", h.HandleGetBasketballGames)
+	// Generic sport-scoped endpoints (see docs/adr/0001-sport-provider-registry.md).
+	mux.HandleFunc("GET /sport/{code}/competitions", h.HandleGetSportCompetitions)
+	mux.HandleFunc("GET /sport/{code}/competition/{compId}/schedule", h.HandleGetSportSchedule)
+	mux.HandleFunc("GET /sport/{code}/competition/{compId}/match/{matchId}", h.HandleGetSportMatch)
+	mux.HandleFunc("GET /sport/{code}/competition/{compId}/games", h.HandleGetSportBasketballGames)
+	mux.HandleFunc("GET /sport/{code}/scoring-system", h.HandleGetSportScoringSystem)
 
 	mux.HandleFunc("GET /user/{id}", h.HandleGetUser)
 	mux.HandleFunc("GET /user/{id}/leagues", h.HandleGetUserLeagues)
@@ -1167,7 +1108,6 @@ func RegisterRoutes(mux *http.ServeMux, h *APIHandler) http.Handler {
 	mux.HandleFunc("GET /user/{id}/competition/{compId}/powerups", h.HandleGetPowerups)
 	mux.HandleFunc("PUT /user/{id}/competition/{compId}/powerups", h.HandlePutPowerups)
 
-	mux.HandleFunc("GET /scoring-system", h.HandleGetScoringSystem)
 	mux.HandleFunc("GET /team-details/{id}", h.HandleGetTeamDetails)
 
 	mux.HandleFunc("POST /admin/login", h.HandleAdminLogin)

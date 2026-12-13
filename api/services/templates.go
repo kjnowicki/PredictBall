@@ -272,8 +272,8 @@ func (s *TemplateService) GetStats(ctx context.Context) models.StatsSummary {
 	return GlobalStatsTracker.GetSummary()
 }
 
-func (s *TemplateService) GetBasketballCompetitions(ctx context.Context) ([]BasketballLeague, error) {
-	return []BasketballLeague{{ID: "NBA", Name: "NBA", Sport: "nba"}}, nil
+func (s *TemplateService) GetCompetitionsForSport(ctx context.Context, sport string) ([]models.CompetitionEntry, error) {
+	return []models.CompetitionEntry{}, nil
 }
 
 func (s *TemplateService) AddBasketballCompetition(ctx context.Context, compID, name, espnSlug string) error {

@@ -51,7 +51,7 @@ type APIService interface {
 
 	GetStats(ctx context.Context) models.StatsSummary
 
-	GetBasketballCompetitions(ctx context.Context) ([]BasketballLeague, error)
+	GetCompetitionsForSport(ctx context.Context, sport string) ([]models.CompetitionEntry, error)
 	AddBasketballCompetition(ctx context.Context, compID, name, espnSlug string) error
 	GetBasketballGames(ctx context.Context, compID string) (*BasketballGamesResponse, error)
 

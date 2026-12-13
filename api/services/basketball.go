@@ -444,16 +444,6 @@ func (s *PredictballAPIService) GetBasketballGames(ctx context.Context, compID s
 	return &resp, nil
 }
 
-func (s *PredictballAPIService) GetBasketballCompetitions(ctx context.Context) ([]BasketballLeague, error) {
-	out := []BasketballLeague{}
-	for _, entry := range readCompetitionCatalog() {
-		if entry.Sport == models.SportBasketball {
-			out = append(out, BasketballLeague{ID: entry.ID, Name: entry.Name, Sport: entry.Source.Slug})
-		}
-	}
-	return out, nil
-}
-
 // getBasketballMatch looks a match up in the cumulative schedule cache.
 // Basketball matches carry score/status data directly, so no enrichment
 // (lineups/scorers) is available or needed.

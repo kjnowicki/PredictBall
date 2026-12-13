@@ -50,12 +50,12 @@ func TestAddBasketballCompetition_RegistersCatalogEntryAndLeague(t *testing.T) {
 		t.Errorf("global league file not created on registration: %v", err)
 	}
 
-	leagues, err := svc.GetBasketballCompetitions(context.Background())
+	entries, err = svc.GetCompetitionsForSport(context.Background(), models.SportBasketball)
 	if err != nil {
-		t.Fatalf("GetBasketballCompetitions failed: %v", err)
+		t.Fatalf("GetCompetitionsForSport failed: %v", err)
 	}
-	if len(leagues) != 1 || leagues[0].ID != "NBA" || leagues[0].Name != "National Basketball Association" || leagues[0].Sport != "nba" {
-		t.Errorf("GetBasketballCompetitions = %+v, want the registered NBA league", leagues)
+	if len(entries) != 1 || entries[0].ID != "NBA" || entries[0].Name != "National Basketball Association" || entries[0].Source.Slug != "nba" {
+		t.Errorf("GetCompetitionsForSport = %+v, want the registered NBA league", entries)
 	}
 }
 
