@@ -141,7 +141,7 @@ func (s *TemplateService) GetUserLeagues(ctx context.Context, userID string) (*m
 	return &models.UserLeagues{
 		UserID: 1,
 		Competitions: []models.UserCompetitionLeagues{
-			{CompetitionID: 1, LeagueIDs: []int{1}},
+			{CompetitionID: models.CompetitionIDRef("1"), LeagueIDs: []int{1}},
 		},
 	}, nil
 }
@@ -266,6 +266,32 @@ func (s *TemplateService) AdminUpdateDisplayName(ctx context.Context, userID str
 
 func (s *TemplateService) GetStats(ctx context.Context) models.StatsSummary {
 	return GlobalStatsTracker.GetSummary()
+}
+
+func (s *TemplateService) GetBasketballCompetitions(ctx context.Context) ([]BasketballLeague, error) {
+	return []BasketballLeague{{ID: "NBA", Name: "NBA", Sport: "nba"}}, nil
+}
+
+func (s *TemplateService) GetBasketballGames(ctx context.Context, compID string) (*BasketballGamesResponse, error) {
+	today := time.Now().Format("2006-01-02")
+	return &BasketballGamesResponse{
+		CompetitionID: "NBA",
+		GameDays: []BasketballGameDayDTO{
+			{
+				GameDay: today,
+				Games: []BasketballGameDTO{
+					{
+						ID:        100,
+						GameDay:   today,
+						StartTime: time.Now().Add(3 * time.Hour),
+						Status:    models.StatusScheduled,
+						HomeTeam:  BasketballTeamDTO{ID: 10, Name: "Boston Celtics", ShortName: "Celtics", Abbreviation: "BOS"},
+						AwayTeam:  BasketballTeamDTO{ID: 20, Name: "Los Angeles Lakers", ShortName: "Lakers", Abbreviation: "LAL"},
+					},
+				},
+			},
+		},
+	}, nil
 }
 
 func (s *TemplateService) GetCasualMatchIDs(ctx context.Context, competitionID string, season ...string) ([]int, map[string][]int, error) {
