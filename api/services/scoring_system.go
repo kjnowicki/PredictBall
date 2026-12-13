@@ -16,6 +16,11 @@ func (s *PredictballAPIService) GetScoringSystem(ctx context.Context) (*models.S
 	if err := json.Unmarshal(file, &data); err != nil {
 		return nil, err
 	}
+	// winnerPoints is optional; fall back to the football result value.
+	winnerPoints := data["winnerPoints"]
+	if winnerPoints == 0 {
+		winnerPoints = data["result"]
+	}
 	return &models.ScoringSystem{
 		ScoreDif:       data["goalDif"],
 		ScoreExact:     data["exactScore"],
@@ -24,5 +29,6 @@ func (s *PredictballAPIService) GetScoringSystem(ctx context.Context) (*models.S
 		Scorer:         data["scorer"],
 		BothScorers:    data["bothScorers"],
 		Result:         data["result"],
+		WinnerPoints:   winnerPoints,
 	}, nil
 }

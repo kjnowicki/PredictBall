@@ -28,7 +28,7 @@
         <div style="text-align: center; padding: 3rem; color: #666;">
           <p>Loading predictions calendar...</p>
         </div>
-      } @else if (visibleTiles.length === 0) {
+      } @else if (visibleTiles.length === 0 && visibleBasketballTiles.length === 0) {
         <div style="text-align: center; padding: 3rem; color: #777;">
           <mat-icon style="font-size: 3rem; width: 3rem; height: 3rem; margin-bottom: 1rem; color: #ccc;">event_busy</mat-icon>
           <h3 style="margin-top: 0;">No matches in selected timeframe</h3>
@@ -59,6 +59,87 @@
             ></app-prediction-tile>
           }
         </div>
+
+        @if (visibleBasketballTiles.length > 0) {
+          <div class="basketball-section">
+            <h2 class="basketball-heading">
+              <mat-icon>sports_basketball</mat-icon>
+              Basketball
+              <span class="basketball-scoring">Correct winner = {{ winnerPoints }} pts</span>
+            </h2>
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1rem;">
+              @for (tile of visibleBasketballTiles; track (tile.game.id + '-' + tile.competitionId)) {
+                <mat-card class="bb-game-card" [class.is-finished]="isFinishedGame(tile.game)">
+                  <div class="bb-meta">
+                    <span class="bb-comp">{{ tile.competitionName }}</span>
+                    @if (isFinishedGame(tile.game)) {
+                      <span class="bb-status final">FINAL</span>
+                    } @else if (isLiveGame(tile.game)) {
+                      <span class="bb-status live">LIVE</span>
+                    } @else {
+                      <span class="bb-status time" [title]="tile.game.startTime | date:'medium'">{{ tile.game.startTime | date:'shortTime' }}</span>
+                    }
+                  </div>
+                  <div class="bb-team-row">
+                    <button type="button" class="bb-team-pick"
+                            [class.selected]="predictedWinnerOf(tile) === tile.game.homeTeam.id"
+                            [class.winner]="isFinishedGame(tile.game) && actualWinnerOf(tile.game) === tile.game.homeTeam.id"
+                            [class.loser]="isFinishedGame(tile.game) && actualWinnerOf(tile.game) !== tile.game.homeTeam.id && actualWinnerOf(tile.game) !== 0"
+                            [disabled]="isGameLocked(tile.game)"
+                            (click)="pickWinner(tile, tile.game.homeTeam.id)">
+                      @if (tile.game.homeTeam.logo) {
+                        <img class="bb-team-logo" [src]="tile.game.homeTeam.logo" [alt]="tile.game.homeTeam.name" loading="lazy">
+                      }
+                      <span class="bb-team-name">{{ tile.game.homeTeam.shortName || tile.game.homeTeam.name }}</span>
+                    </button>
+
+                    <span class="bb-score">{{ tile.game.homeScore }}</span>
+
+                    <span class="bb-center-col">
+                      @if (!isFinishedGame(tile.game) && !isLiveGame(tile.game)) {
+                        <span class="bb-vs">vs</span>
+                      }
+                    </span>
+
+                    <span class="bb-score">{{ tile.game.awayScore }}</span>
+
+                    <button type="button" class="bb-team-pick"
+                            [class.selected]="predictedWinnerOf(tile) === tile.game.awayTeam.id"
+                            [class.winner]="isFinishedGame(tile.game) && actualWinnerOf(tile.game) === tile.game.awayTeam.id"
+                            [class.loser]="isFinishedGame(tile.game) && actualWinnerOf(tile.game) !== tile.game.awayTeam.id && actualWinnerOf(tile.game) !== 0"
+                            [disabled]="isGameLocked(tile.game)"
+                            (click)="pickWinner(tile, tile.game.awayTeam.id)">
+                      @if (tile.game.awayTeam.logo) {
+                        <img class="bb-team-logo" [src]="tile.game.awayTeam.logo" [alt]="tile.game.awayTeam.name" loading="lazy">
+                      }
+                      <span class="bb-team-name">{{ tile.game.awayTeam.shortName || tile.game.awayTeam.name }}</span>
+                    </button>
+                  </div>
+
+                  @if (isFinishedGame(tile.game)) {
+                    <div class="bb-result" [class.hit]="wasPickCorrect(tile)" [class.miss]="predictedWinnerOf(tile) !== 0 && !wasPickCorrect(tile)">
+                      @if (predictedWinnerOf(tile) !== 0) {
+                        @if (wasPickCorrect(tile)) {
+                          <mat-icon class="bb-result-icon">check_circle</mat-icon> Correct pick, +{{ winnerPoints }} pts
+                        } @else {
+                          <mat-icon class="bb-result-icon">cancel</mat-icon> Missed
+                        }
+                      } @else {
+                        <span class="bb-no-pick">No pick made</span>
+                      }
+                    </div>
+                  } @else if (isGameLocked(tile.game)) {
+                    <div class="bb-result">
+                      @if (predictedWinnerOf(tile) !== 0) {
+                        <span class="bb-locked-note"><mat-icon class="bb-result-icon">lock</mat-icon> Pick locked</span>
+                      }
+                    </div>
+                  }
+                </mat-card>
+              }
+            </div>
+          </div>
+        }
 
         @if (hasMoreMatches) {
           <div style="text-align: center; margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #eee;">

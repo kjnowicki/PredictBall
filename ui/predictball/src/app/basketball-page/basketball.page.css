@@ -1,0 +1,247 @@
+.basketball-page {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.page-header h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.6rem;
+  margin: 0;
+}
+
+.header-icon {
+  width: 1.8rem;
+  height: 1.8rem;
+  font-size: 1.8rem;
+}
+
+.header-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.scoring-label {
+  font-size: 0.85rem;
+  color: #666;
+  white-space: nowrap;
+}
+
+.tab-content {
+  padding-top: 16px;
+}
+
+.status-line {
+  padding: 24px 0;
+  text-align: center;
+  color: #666;
+}
+
+.status-line.error {
+  color: #c62828;
+}
+
+.game-day {
+  margin-bottom: 24px;
+}
+
+.game-day-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.05rem;
+  margin: 0 0 8px 4px;
+  color: #444;
+}
+
+.today-badge {
+  background: #1565c0;
+  color: #fff;
+  border-radius: 10px;
+  padding: 1px 8px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.game-card {
+  margin-bottom: 10px;
+  padding: 4px 8px;
+}
+
+.game-card.is-finished {
+  opacity: 0.92;
+}
+
+.team-row {
+  display: grid;
+  grid-template-columns: 1fr auto 64px auto 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.team-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  min-width: 0;
+}
+
+.team-pick:last-of-type {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.team-pick:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.team-pick:disabled {
+  cursor: default;
+}
+
+.team-pick.selected {
+  border-color: #1565c0;
+  background: rgba(21, 101, 192, 0.08);
+}
+
+.team-pick.winner {
+  border-color: #2e7d32;
+  background: rgba(46, 125, 50, 0.1);
+}
+
+.team-pick.loser {
+  opacity: 0.55;
+}
+
+.team-logo {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.team-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.score {
+  font-size: 1.2rem;
+  font-weight: 700;
+  min-width: 36px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.center-col {
+  text-align: center;
+}
+
+.status {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.status.final {
+  color: #616161;
+}
+
+.status.live {
+  color: #c62828;
+}
+
+.status.time {
+  color: #555;
+}
+
+.result-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 2px;
+  font-size: 0.85rem;
+  border-top: 1px solid #eee;
+  margin-top: 6px;
+}
+
+.result-row.hit {
+  color: #2e7d32;
+}
+
+.result-row.miss {
+  color: #c62828;
+}
+
+.result-icon {
+  width: 1.1rem;
+  height: 1.1rem;
+  font-size: 1.1rem;
+  vertical-align: middle;
+}
+
+.no-pick,
+.locked-note {
+  color: #888;
+}
+
+.league-card {
+  margin-bottom: 12px;
+  padding: 8px 16px;
+}
+
+.league-card h2 {
+  font-size: 1.05rem;
+  margin: 12px 0 6px;
+}
+
+.league-card p {
+  color: #666;
+  margin: 4px 0 12px;
+}
+
+.inline-form {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 560px) {
+  .team-logo {
+    width: 28px;
+    height: 28px;
+  }
+
+  .team-name {
+    font-size: 0.85rem;
+  }
+
+  .team-row {
+    grid-template-columns: 1fr auto 48px auto 1fr;
+    gap: 4px;
+  }
+}

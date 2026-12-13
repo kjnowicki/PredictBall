@@ -254,14 +254,14 @@ func (s *PredictballAPIService) prunePrivateLeagues(leaguesDir string, userPoint
 
 func (s *PredictballAPIService) pruneUserLeaguesMap(userPointsMap map[int]int, compID string) error {
 	s.initUserLeagues()
-	compIDInt, _ := strconv.Atoi(compID)
+	compRef := models.CompetitionIDRef(compID)
 
 	for uidStr, comps := range userLeagues {
 		uidInt, _ := strconv.Atoi(uidStr)
 		if userPointsMap[uidInt] == 0 {
 			var newComps []models.UserCompetitionLeagues
 			for _, c := range comps {
-				if c.CompetitionID != compIDInt {
+				if c.CompetitionID != compRef {
 					newComps = append(newComps, c)
 				}
 			}
