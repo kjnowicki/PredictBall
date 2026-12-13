@@ -211,6 +211,10 @@ func (s *TemplateService) GetScoringSystem(ctx context.Context) (*models.Scoring
 	return &models.ScoringSystem{ScoreDif: 1, ScoreExact: 3, ScoreHomeExact: 1, ScoreAwayExact: 1, Scorer: 2}, nil
 }
 
+func (s *TemplateService) GetScoringSystemForSport(ctx context.Context, sport string) (*models.ScoringSystem, error) {
+	return s.GetScoringSystem(ctx)
+}
+
 func (s *TemplateService) GetTeam(ctx context.Context, teamID int) (*footballdata.Team, error) {
 	return &footballdata.Team{
 		ID:          teamID,

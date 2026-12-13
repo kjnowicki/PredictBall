@@ -9,10 +9,10 @@ import (
 
 func writeScoringFile(t *testing.T, content string) {
 	t.Helper()
-	if err := os.MkdirAll("data", 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join("data", "scoring"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join("data", "scoringSystem.json"), []byte(content), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join("data", "scoring", "football.json"), []byte(content), 0644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -53,7 +53,7 @@ func TestGetScoringSystem_WinnerPointsFallback(t *testing.T) {
 	})
 
 	t.Run("missing file is an error", func(t *testing.T) {
-		if err := os.Remove(filepath.Join("data", "scoringSystem.json")); err != nil {
+		if err := os.Remove(filepath.Join("data", "scoring", "football.json")); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := svc.GetScoringSystem(ctx); err == nil {

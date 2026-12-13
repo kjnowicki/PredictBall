@@ -137,12 +137,6 @@ func calculatePointsForPrediction(match models.Match, prediction models.Predicti
 }
 
 func (s *PredictballAPIService) updateGlobalLeaguePoints(ctx context.Context) {
-	scoring, err := s.GetScoringSystem(ctx)
-	if err != nil {
-		log.Println("Error reading scoring system:", err)
-		return
-	}
-
 	competitionsDir := "data/competitions"
 	files, err := os.ReadDir(competitionsDir)
 	if err != nil {
@@ -154,6 +148,11 @@ func (s *PredictballAPIService) updateGlobalLeaguePoints(ctx context.Context) {
 			continue
 		}
 		compID := file.Name()
+		scoring, err := s.GetScoringSystemForSport(ctx, SportForCode(compID))
+		if err != nil {
+			log.Printf("skipping competition %s: %v", compID, err)
+			continue
+		}
 		leaguePath := filepath.Join(competitionsDir, compID, "leagues", "0.json")
 
 		s.mu.RLock()
@@ -312,12 +311,6 @@ func getMatchdayMultiplier(numMatches int, N int) int {
 }
 
 func (s *PredictballAPIService) updateGlobalCasualLeaguePoints(ctx context.Context) {
-	scoring, err := s.GetScoringSystem(ctx)
-	if err != nil {
-		log.Println("Error reading scoring system:", err)
-		return
-	}
-
 	competitionsDir := "data/competitions"
 	files, err := os.ReadDir(competitionsDir)
 	if err != nil {
@@ -329,6 +322,11 @@ func (s *PredictballAPIService) updateGlobalCasualLeaguePoints(ctx context.Conte
 			continue
 		}
 		compID := file.Name()
+		scoring, err := s.GetScoringSystemForSport(ctx, SportForCode(compID))
+		if err != nil {
+			log.Printf("skipping competition %s: %v", compID, err)
+			continue
+		}
 		leaguePath := filepath.Join(competitionsDir, compID, "leagues", "C.json")
 
 		s.mu.RLock()

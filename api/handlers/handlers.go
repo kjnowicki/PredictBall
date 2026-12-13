@@ -734,6 +734,11 @@ func (h *APIHandler) HandleGetPowerups(w http.ResponseWriter, r *http.Request) {
 	}
 	compId := r.PathValue("compId")
 
+	if !services.SportProviderFor(compId).SupportsPowerups() {
+		WriteJSON(w, http.StatusOK, models.PowerupsData{})
+		return
+	}
+
 	data, err := h.Service.GetPowerups(r.Context(), userId, compId)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -789,6 +794,11 @@ func (h *APIHandler) HandlePutPowerups(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	compId := r.PathValue("compId")
+
+	if !services.SportProviderFor(compId).SupportsPowerups() {
+		http.Error(w, "power-ups are not supported for "+services.SportForCode(compId), http.StatusBadRequest)
+		return
+	}
 
 	var req models.PowerupsData
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
