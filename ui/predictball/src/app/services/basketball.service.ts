@@ -10,10 +10,10 @@ export class BasketballService {
   private api = inject(ApiService);
 
   getCompetitions(): Observable<BasketballCompetition[]> {
-    return this.api.get<BasketballCompetition[]>('basketball/competitions');
+    return this.api.get<BasketballCompetition[]>('sport/basketball/competitions');
   }
 
   getGames(competitionId: string): Observable<BasketballGamesResponse> {
-    return this.api.get<BasketballGamesResponse>(`basketball/competitions/${competitionId}/games`);
+    return this.api.get<BasketballGamesResponse>(`sport/basketball/competition/${competitionId}/games`);
   }
 }

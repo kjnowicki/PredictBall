@@ -79,7 +79,7 @@ export class BasketballPage implements OnInit, OnDestroy {
       }
     }
 
-    this.scoringSystemService.getScoringSystem().subscribe({
+    this.scoringSystemService.getScoringSystem('basketball').subscribe({
       next: (sys: ScoringSystem) => {
         this.winnerPoints = sys.winnerPoints ?? sys.result ?? 0;
         this.cdr.detectChanges();
@@ -234,7 +234,7 @@ export class BasketballPage implements OnInit, OnDestroy {
   }
 
   leaguePath(leagueId: any): any[] {
-    return ['/competition', this.selectedCompetition, 'league', leagueId];
+    return ['/basketball', this.selectedCompetition, 'league', leagueId];
   }
 
   // --- Leagues ---

@@ -175,7 +175,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
     
     if (matchesToEnrich.length > 0) {
       const requests = matchesToEnrich.map(m => 
-        this.matchService.getMatch(this.competitionCode!, m.id.toString()).pipe(catchError(() => of(null)))
+        this.matchService.getMatch('football', this.competitionCode!, m.id.toString()).pipe(catchError(() => of(null)))
       );
       
       forkJoin(requests).subscribe({
@@ -241,7 +241,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
       });
     }
 
-    this.scoringSystemService.getScoringSystem().subscribe({
+    this.scoringSystemService.getScoringSystem('football').subscribe({
       next: sys => {
         this.scoringSystem = sys;
         this.cdr.detectChanges();
@@ -343,7 +343,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
       });
     }
 
-    this.matchService.getMatchSchedule(this.competitionCode, this.selectedSeason).subscribe({
+    this.matchService.getMatchSchedule('football', this.competitionCode, this.selectedSeason).subscribe({
       next: (matches) => {
         this.matches = Array.isArray(matches) ? matches : [];
 
@@ -533,7 +533,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
           this.newLeagueIsCasual = false;
           this.loadLeagues();
           this.cdr.detectChanges();
-          this.router.navigate(['/competition', this.competitionCode, 'league', newLeague.id]).catch(err => console.error('Navigation error:', err));
+          this.router.navigate(['/football/competition', this.competitionCode, 'league', newLeague.id]).catch(err => console.error('Navigation error:', err));
         },
         error: () => {
           this.isCreatingLeague = false;

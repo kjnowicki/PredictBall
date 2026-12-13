@@ -213,7 +213,7 @@ export class PredictionTileComponent implements OnInit, OnChanges, OnDestroy {
 
   fetchMatchUpdate() {
     if (this.competition && this.competition.code) {
-      this.matchService.getMatch(this.competition.code, this.match.id.toString()).pipe(catchError(() => of(null))).subscribe({
+      this.matchService.getMatch('football', this.competition.code, this.match.id.toString()).pipe(catchError(() => of(null))).subscribe({
         next: updatedMatch => {
           if (updatedMatch && this.match) {
             this.match.status = updatedMatch.status;

@@ -88,6 +88,7 @@
 .competitions-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 1.5rem; }
 .comp-card-header { display: flex; align-items: center; gap: 1rem; padding: 1rem 1rem 0.5rem 1rem; }
 .comp-emblem { width: 48px; height: 48px; object-fit: contain; }
+.comp-emblem-icon { width: 48px; height: 48px; font-size: 40px; color: #6366f1; }
 .comp-info h3 { margin: 0 0 0.25rem 0; font-size: 1.1rem; }
 .comp-tags { display: flex; gap: 0.5rem; align-items: center; }
 .flag-icon { width: 16px; height: 12px; object-fit: cover; margin-right: 4px; }
@@ -197,6 +198,7 @@
 .chip-retired { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
 .chip-code { background: rgba(99, 102, 241, 0.2); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.3); }
 .chip-area { background: rgba(51, 65, 85, 0.6); color: #cbd5e1; }
+.chip-sport { background: rgba(16, 185, 129, 0.15); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.3); text-transform: capitalize; }
 
 .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1.25rem; margin-bottom: 1.5rem; }
 .kpi-card { padding: 1.25rem; text-align: center; }

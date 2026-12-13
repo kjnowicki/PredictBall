@@ -314,7 +314,7 @@ export class HomePage implements OnInit {
       }
 
       return forkJoin({
-        matches: this.matchService.getMatchSchedule(comp.code).pipe(
+        matches: this.matchService.getMatchSchedule('football', comp.code).pipe(
           catchError(() => of([] as Match[])),
           map(matches => (Array.isArray(matches) ? matches : []))
         ),

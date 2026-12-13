@@ -115,7 +115,7 @@ export class CompetitionsPage implements OnInit, OnDestroy {
       return;
     }
 
-    this.scoringSystemService.getScoringSystem().subscribe({
+    this.scoringSystemService.getScoringSystem('football').subscribe({
       next: sys => {
         this.scoringSystem = sys;
       },
@@ -177,7 +177,7 @@ export class CompetitionsPage implements OnInit, OnDestroy {
       const compRequests = joinedComps.map(comp => {
         return forkJoin({
           comp: of(comp),
-          matches: this.matchService.getMatchSchedule(comp.code).pipe(
+          matches: this.matchService.getMatchSchedule('football', comp.code).pipe(
             catchError(() => of([] as Match[])),
             map(res => Array.isArray(res) ? res : [])
           ),

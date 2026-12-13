@@ -127,7 +127,7 @@
                 <ng-container matColumnDef="name">
                   <th mat-header-cell *matHeaderCellDef>League Name</th>
                   <td mat-cell *matCellDef="let league">
-                    <a class="league-link" [routerLink]="['/competition', competitionCode, 'league', league.id]" [queryParams]="{ season: selectedSeason }">
+                    <a class="league-link" [routerLink]="['/football/competition', competitionCode, 'league', league.id]" [queryParams]="{ season: selectedSeason }">
                       {{ league.name }}
                       <span *ngIf="league.isCasual" class="casual-badge">Casual</span>
                     </a>
@@ -159,7 +159,7 @@
                 <ng-container matColumnDef="name">
                   <th mat-header-cell *matHeaderCellDef>League Name</th>
                   <td mat-cell *matCellDef="let league">
-                    <a class="league-link" [routerLink]="['/competition', competitionCode, 'league', league.id]" [queryParams]="{ season: selectedSeason }">
+                    <a class="league-link" [routerLink]="['/football/competition', competitionCode, 'league', league.id]" [queryParams]="{ season: selectedSeason }">
                       {{ league.name }}
                       <span *ngIf="league.isCasual" class="casual-badge">Casual</span>
                     </a>

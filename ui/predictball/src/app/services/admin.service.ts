@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiService } from './api.service';
-import { Observable, tap } from 'rxjs';
+import { Observable, forkJoin, map, of, switchMap, tap } from 'rxjs';
+import { CompetitionEntry } from '../models/competition-entry';
 
 export interface AdminCompetition {
   id: number;
@@ -127,8 +128,16 @@ export class AdminService {
   }
 
   // Competitions View API
-  getSupportedCompetitions(): Observable<AdminCompetition[]> {
-    return this.api.get<AdminCompetition[]>('competitions');
+  getSupportedCompetitions(): Observable<CompetitionEntry[]> {
+    return this.getSports().pipe(
+      switchMap(sports =>
+        // forkJoin([]) completes without emitting, so short-circuit the empty case.
+        sports.length === 0
+          ? of([] as CompetitionEntry[])
+          : forkJoin(sports.map(sport => this.api.get<CompetitionEntry[]>(`sport/${sport.code}/competitions`)))
+      ),
+      map(entriesBySport => entriesBySport.flat())
+    );
   }
 
   getAvailableCompetitions(): Observable<AdminCompetition[]> {

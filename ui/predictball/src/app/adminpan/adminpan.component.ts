@@ -14,6 +14,7 @@ import { MatChipsModule } from '@angular/material/chips';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDividerModule } from '@angular/material/divider';
 import { AdminService, AdminCompetition, SportInfo, StatsSummary, AdminUserDetail, EndpointStat } from '../services/admin.service';
+import { CompetitionEntry } from '../models/competition-entry';
 
 // A competition queued in the add modal. Football entries come from the
 // Football-Data picker (numeric id); other sports are registered manually
@@ -65,7 +66,7 @@ export class AdminpanComponent implements OnInit {
   activeTab: 'competitions' | 'stats' | 'users' = 'competitions';
 
   // Competitions State
-  supportedCompetitions: AdminCompetition[] = [];
+  supportedCompetitions: CompetitionEntry[] = [];
   availableCompetitions: AdminCompetition[] = [];
   isLoadingCompetitions = false;
   showAddModal = false;
@@ -210,11 +211,11 @@ export class AdminpanComponent implements OnInit {
   casualActionErrors: Record<string, string> = {};
   casualActionLoading: Record<string, boolean> = {};
 
-  getCompKey(comp: AdminCompetition): string {
+  getCompKey(comp: CompetitionEntry): string {
     return (comp.code || comp.id).toString();
   }
 
-  onGenerateCasualMatches(comp: AdminCompetition): void {
+  onGenerateCasualMatches(comp: CompetitionEntry): void {
     const key = this.getCompKey(comp);
     this.casualActionMessages[key] = '';
     this.casualActionErrors[key] = '';
@@ -241,7 +242,7 @@ export class AdminpanComponent implements OnInit {
     });
   }
 
-  onInitCasualLeague(comp: AdminCompetition): void {
+  onInitCasualLeague(comp: CompetitionEntry): void {
     const key = this.getCompKey(comp);
     this.casualActionMessages[key] = '';
     this.casualActionErrors[key] = '';
@@ -334,7 +335,7 @@ export class AdminpanComponent implements OnInit {
   }
 
   isCompSupported(comp: AdminCompetition): boolean {
-    return this.supportedCompetitions.some(c => c.id === comp.id || c.code === comp.code);
+    return this.supportedCompetitions.some(c => String(c.id) === String(comp.id) || (!!c.code && c.code === comp.code));
   }
 
   unsupportedAvailableCompetitions(): AdminCompetition[] {
@@ -439,9 +440,10 @@ export class AdminpanComponent implements OnInit {
     });
   }
 
-  viewCompetitionDetail(comp: AdminCompetition): void {
+  viewCompetitionDetail(comp: CompetitionEntry): void {
     this.compDetailLoading = true;
-    this.selectedCompForDetail = comp; // Show immediately on first click
+    // Show a minimal placeholder immediately; the detail fetch replaces it.
+    this.selectedCompForDetail = { id: Number(comp.id), name: comp.name, code: comp.code || String(comp.id) };
     this.cdr.markForCheck();
 
     this.adminService.getCompetitionDetail(comp.id).subscribe({
@@ -462,7 +464,7 @@ export class AdminpanComponent implements OnInit {
     this.cdr.markForCheck();
   }
 
-  openRetireModal(comp: AdminCompetition, season?: any): void {
+  openRetireModal(comp: CompetitionEntry | AdminCompetition, season?: any): void {
     this.retireCompId = String(comp.id);
     this.retireCompName = comp.name;
     let year = '';
@@ -471,13 +473,6 @@ export class AdminpanComponent implements OnInit {
         year = season.startDate.substring(0, 4);
       } else if (typeof season === 'string' || typeof season === 'number') {
         year = String(season);
-      }
-    }
-    if (!year) {
-      if (comp.currentSeason?.startDate) {
-        year = comp.currentSeason.startDate.substring(0, 4);
-      } else if (comp.currentSeason?.id) {
-        year = String(comp.currentSeason.id);
       }
     }
     this.retireSeasonId = year;
@@ -521,7 +516,7 @@ export class AdminpanComponent implements OnInit {
     });
   }
 
-  openDeleteCompModal(comp: AdminCompetition): void {
+  openDeleteCompModal(comp: CompetitionEntry): void {
     this.deleteCompId = String(comp.id);
     this.deleteCompName = comp.name;
     this.deleteCompError = '';
