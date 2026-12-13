@@ -154,20 +154,6 @@ func TestFetchESPNScoreboard_CacheTTL(t *testing.T) {
 	}
 }
 
-func TestIsBasketballCompetition(t *testing.T) {
-	if !IsBasketballCompetition("NBA") {
-		t.Error("NBA should be a basketball competition")
-	}
-	if !IsBasketballCompetition("nba") {
-		t.Error("lookup should be case-insensitive")
-	}
-	if IsBasketballCompetition("2001") {
-		t.Error("numeric football competition ids must not resolve to basketball")
-	}
-	if IsBasketballCompetition("EuroLeague") {
-		t.Error("unregistered leagues must not resolve")
-	}
-}
 
 func TestGetBasketballSchedule_MergesIntoCumulativeCache(t *testing.T) {
 	oldGame := models.Match{

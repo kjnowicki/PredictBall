@@ -114,7 +114,7 @@ func (s *PredictballAPIService) PutPrediction(ctx context.Context, userID string
 		return nil, fmt.Errorf("predictions are locked for matches that have already started")
 	}
 
-	if prediction.Winner != 0 && IsBasketballCompetition(resolvedCompID) &&
+	if prediction.Winner != 0 && SportForCode(resolvedCompID) == models.SportBasketball &&
 		prediction.Winner != matchedMatch.HomeTeamID && prediction.Winner != matchedMatch.AwayTeamID {
 		return nil, fmt.Errorf("winner must be one of the two teams playing in the match")
 	}

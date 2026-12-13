@@ -59,6 +59,7 @@ type StatsSummary struct {
 
 type Match struct {
 	ID           int         `json:"id"`
+	Sport        string      `json:"sport"`
 	Matchday     int         `json:"matchday"`
 	Stage        string      `json:"stage,omitempty"`
 	HomeTeamID   int         `json:"homeTeamId"`
@@ -67,6 +68,12 @@ type Match struct {
 	Status       MatchStatus `json:"status"`
 	MatchDetails `json:"matchDetails"`
 }
+
+// Sport codes identify which sport a competition or match belongs to.
+const (
+	SportFootball   = "football"
+	SportBasketball = "basketball"
+)
 
 type MatchStatus string
 

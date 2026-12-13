@@ -47,9 +47,6 @@ func basketballLeagueFor(code string) *BasketballLeague {
 	return nil
 }
 
-func IsBasketballCompetition(code string) bool {
-	return basketballLeagueFor(code) != nil
-}
 
 func basketballET() *time.Location {
 	if loc, err := time.LoadLocation("America/New_York"); err == nil {
@@ -182,6 +179,7 @@ func espnEventToMatch(e basketball.Event) (models.Match, bool) {
 	}
 
 	match := models.Match{
+		Sport:     models.SportBasketball,
 		StartTime: startTime,
 	}
 	idNum, err := strconv.Atoi(e.ID)
@@ -466,6 +464,7 @@ func (s *PredictballAPIService) getBasketballMatch(ctx context.Context, league *
 
 	return &models.Match{
 		ID:     idNum,
+		Sport:  models.SportBasketball,
 		Status: models.StatusScheduled,
 	}, nil
 }

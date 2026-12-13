@@ -92,8 +92,8 @@ func (s *PredictballAPIService) GetCompetition(ctx context.Context, code string)
 }
 
 func (s *PredictballAPIService) ResolveCompetitionID(ctx context.Context, code string) (string, error) {
-	if league := basketballLeagueFor(code); league != nil {
-		return league.ID, nil
+	if SportForCode(code) == models.SportBasketball {
+		return basketballLeagueFor(code).ID, nil
 	}
 	if _, err := strconv.Atoi(code); err == nil {
 		return code, nil
