@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -292,6 +293,10 @@ func (h *APIHandler) HandleGetMatch(w http.ResponseWriter, r *http.Request) {
 	matchId := r.PathValue("matchId")
 	match, err := h.Service.GetMatch(r.Context(), compId, matchId)
 	if err != nil {
+		if errors.Is(err, services.ErrMatchNotFound) {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -325,6 +330,25 @@ func (h *APIHandler) HandleGetCompetition(w http.ResponseWriter, r *http.Request
 		return
 	}
 	WriteJSON(w, http.StatusOK, comp)
+}
+
+func (h *APIHandler) HandleGetBasketballCompetitions(w http.ResponseWriter, r *http.Request) {
+	leagues, err := h.Service.GetBasketballCompetitions(r.Context())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	WriteJSON(w, http.StatusOK, leagues)
+}
+
+func (h *APIHandler) HandleGetBasketballGames(w http.ResponseWriter, r *http.Request) {
+	compID := r.PathValue("compId")
+	games, err := h.Service.GetBasketballGames(r.Context(), compID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	WriteJSON(w, http.StatusOK, games)
 }
 
 func (h *APIHandler) HandleJoinGlobalLeague(w http.ResponseWriter, r *http.Request) {
@@ -1102,6 +1126,9 @@ func RegisterRoutes(mux *http.ServeMux, h *APIHandler) http.Handler {
 
 	mux.HandleFunc("GET /competitions", h.HandleGetCompetitions)
 	mux.HandleFunc("GET /competition/{id}", h.HandleGetCompetition)
+
+	mux.HandleFunc("GET /basketball/competitions", h.HandleGetBasketballCompetitions)
+	mux.HandleFunc("GET /basketball/competitions/{compId}/games", h.HandleGetBasketballGames)
 
 	mux.HandleFunc("GET /user/{id}", h.HandleGetUser)
 	mux.HandleFunc("GET /user/{id}/leagues", h.HandleGetUserLeagues)

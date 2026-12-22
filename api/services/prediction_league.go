@@ -179,11 +179,11 @@ func (s *PredictballAPIService) PutPredictionLeague(ctx context.Context, competi
 		league.UserIDs = []int{uid}
 
 		s.initUserLeagues()
-		compIDInt, _ := strconv.Atoi(compID)
+		compRef := models.CompetitionIDRef(compID)
 		comps := userLeagues[userID]
 		foundComp := false
 		for i, c := range comps {
-			if c.CompetitionID == compIDInt {
+			if c.CompetitionID == compRef {
 				foundComp = true
 				if !slices.Contains(c.LeagueIDs, league.ID) {
 					comps[i].LeagueIDs = append(comps[i].LeagueIDs, league.ID)
@@ -193,7 +193,7 @@ func (s *PredictballAPIService) PutPredictionLeague(ctx context.Context, competi
 		}
 		if !foundComp {
 			comps = append(comps, models.UserCompetitionLeagues{
-				CompetitionID: compIDInt,
+				CompetitionID: compRef,
 				LeagueIDs:     []int{league.ID},
 			})
 		}
@@ -305,11 +305,11 @@ func (s *PredictballAPIService) JoinGlobalLeague(ctx context.Context, competitio
 	}
 
 	s.initUserLeagues()
-	compIDInt, _ := strconv.Atoi(compID)
+	compRef := models.CompetitionIDRef(compID)
 	comps := userLeagues[userID]
 	foundComp := false
 	for i, c := range comps {
-		if c.CompetitionID == compIDInt {
+		if c.CompetitionID == compRef {
 			foundComp = true
 			foundLeague := slices.Contains(c.LeagueIDs, globalLeague.ID)
 			if !foundLeague {
@@ -320,7 +320,7 @@ func (s *PredictballAPIService) JoinGlobalLeague(ctx context.Context, competitio
 	}
 	if !foundComp {
 		comps = append(comps, models.UserCompetitionLeagues{
-			CompetitionID: compIDInt,
+			CompetitionID: compRef,
 			LeagueIDs:     []int{globalLeague.ID},
 		})
 	}
@@ -571,14 +571,14 @@ func (s *PredictballAPIService) JoinLeagueByCode(ctx context.Context, competitio
 		os.WriteFile(leagueFilePath, b, 0644)
 
 		s.initUserLeagues()
-		compIDInt, _ := strconv.Atoi(compID)
+		compRef := models.CompetitionIDRef(compID)
 		comps := userLeagues[userID]
 		foundComp := false
 		leagueIDFloat, _ := foundLeague["id"].(float64)
 		leagueID := int(leagueIDFloat)
 
 		for i, c := range comps {
-			if c.CompetitionID == compIDInt {
+			if c.CompetitionID == compRef {
 				foundComp = true
 				foundLeagueContains := slices.Contains(c.LeagueIDs, leagueID)
 				if !foundLeagueContains {
@@ -589,7 +589,7 @@ func (s *PredictballAPIService) JoinLeagueByCode(ctx context.Context, competitio
 		}
 		if !foundComp {
 			comps = append(comps, models.UserCompetitionLeagues{
-				CompetitionID: compIDInt,
+				CompetitionID: compRef,
 				LeagueIDs:     []int{leagueID},
 			})
 		}

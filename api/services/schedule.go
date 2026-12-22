@@ -11,6 +11,10 @@ import (
 )
 
 func (s *PredictballAPIService) GetMatchSchedule(ctx context.Context, compCode string, season ...string) ([]models.Match, error) {
+	if league := basketballLeagueFor(compCode); league != nil {
+		return s.getBasketballSchedule(ctx, league)
+	}
+
 	seasonStr := ""
 	if len(season) > 0 && season[0] != "" {
 		seasonStr = season[0]

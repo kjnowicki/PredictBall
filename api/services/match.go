@@ -141,6 +141,10 @@ func (s *PredictballAPIService) GetMatchDetails(ctx context.Context, matchID str
 }
 
 func (s *PredictballAPIService) GetMatch(ctx context.Context, compCode string, matchID string) (*models.Match, error) {
+	if league := basketballLeagueFor(compCode); league != nil {
+		return s.getBasketballMatch(ctx, league, matchID)
+	}
+
 	compID, err := s.ResolveCompetitionID(ctx, compCode)
 	if err != nil {
 		return nil, err

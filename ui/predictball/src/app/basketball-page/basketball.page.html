@@ -1,0 +1,156 @@
+<div class="basketball-page">
+  <div class="page-header">
+    <h1><mat-icon class="header-icon">sports_basketball</mat-icon> Basketball</h1>
+    <div class="header-controls">
+      @if (competitions.length > 1) {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>League</mat-label>
+          <mat-select [(ngModel)]="selectedCompetition" (ngModelChange)="onCompetitionChange()">
+            @for (comp of competitions; track comp.id) {
+              <mat-option [value]="comp.id">{{ comp.name }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      }
+      <span class="scoring-label">Correct winner = {{ winnerPoints }} pts</span>
+    </div>
+  </div>
+
+  <mat-tab-group animationDuration="0ms">
+    <mat-tab label="Games">
+      <div class="tab-content">
+        @if (loading) {
+          <div class="status-line">Loading games…</div>
+        } @else if (loadError) {
+          <div class="status-line error">{{ loadError }}</div>
+        } @else if (gameDays.length === 0) {
+          <div class="status-line">No games scheduled in the coming days.</div>
+        }
+
+        @for (day of gameDays; track day.gameDay) {
+          <section class="game-day">
+            <h2 class="game-day-header">
+              {{ formatGameDay(day.gameDay) }}
+              @if (isToday(day.gameDay)) { <span class="today-badge">Today</span> }
+            </h2>
+
+            @for (game of day.games; track game.id) {
+              <mat-card class="game-card" [class.is-finished]="isFinished(game)">
+                <div class="team-row">
+                  <button type="button" class="team-pick"
+                          [class.selected]="predictedWinner(game) === game.homeTeam.id"
+                          [class.winner]="isFinished(game) && actualWinner(game) === game.homeTeam.id"
+                          [class.loser]="isFinished(game) && actualWinner(game) !== game.homeTeam.id && actualWinner(game) !== 0"
+                          [disabled]="isLocked(game)"
+                          (click)="pickWinner(game, game.homeTeam.id)">
+                    @if (game.homeTeam.logo) {
+                      <img class="team-logo" [src]="game.homeTeam.logo" [alt]="game.homeTeam.name" loading="lazy">
+                    }
+                    <span class="team-name">{{ game.homeTeam.shortName || game.homeTeam.name }}</span>
+                  </button>
+
+                  <span class="score">{{ game.homeScore }}</span>
+
+                  <span class="center-col">
+                    @if (isFinished(game)) {
+                      <span class="status final">FINAL</span>
+                    } @else if (isLive(game)) {
+                      <span class="status live">LIVE</span>
+                    } @else {
+                      <span class="status time" [title]="game.startTime | date:'medium'">{{ game.startTime | date:'shortTime' }}</span>
+                    }
+                  </span>
+
+                  <span class="score">{{ game.awayScore }}</span>
+
+                  <button type="button" class="team-pick"
+                          [class.selected]="predictedWinner(game) === game.awayTeam.id"
+                          [class.winner]="isFinished(game) && actualWinner(game) === game.awayTeam.id"
+                          [class.loser]="isFinished(game) && actualWinner(game) !== game.awayTeam.id && actualWinner(game) !== 0"
+                          [disabled]="isLocked(game)"
+                          (click)="pickWinner(game, game.awayTeam.id)">
+                    @if (game.awayTeam.logo) {
+                      <img class="team-logo" [src]="game.awayTeam.logo" [alt]="game.awayTeam.name" loading="lazy">
+                    }
+                    <span class="team-name">{{ game.awayTeam.shortName || game.awayTeam.name }}</span>
+                  </button>
+                </div>
+
+                @if (isFinished(game)) {
+                  <div class="result-row" [class.hit]="wasCorrect(game)" [class.miss]="predictedWinner(game) !== 0 && !wasCorrect(game)">
+                    @if (predictedWinner(game) !== 0) {
+                      @if (wasCorrect(game)) {
+                        <mat-icon class="result-icon">check_circle</mat-icon> Correct pick, +{{ winnerPoints }} pts
+                      } @else {
+                        <mat-icon class="result-icon">cancel</mat-icon> Missed
+                      }
+                    } @else {
+                      <span class="no-pick">No pick made</span>
+                    }
+                  </div>
+                } @else if (isLocked(game)) {
+                  <div class="result-row">
+                    @if (predictedWinner(game) !== 0) {
+                      <span class="locked-note"><mat-icon class="result-icon">lock</mat-icon> Pick locked</span>
+                    }
+                  </div>
+                }
+              </mat-card>
+            }
+          </section>
+        }
+      </div>
+    </mat-tab>
+
+    <mat-tab label="Leagues">
+      <div class="tab-content">
+        <mat-card class="league-card">
+          <h2>Global league</h2>
+          <p>Compete against all players in the global basketball leaderboard.</p>
+          <button mat-flat-button color="primary" [disabled]="isJoiningGlobal" (click)="joinGlobalLeague()">
+            {{ isJoiningGlobal ? 'Joining…' : 'Join global league' }}
+          </button>
+        </mat-card>
+
+        <mat-card class="league-card">
+          <h2>Your leagues</h2>
+          @if (yourLeagues.length === 0) {
+            <p>You have not joined any leagues yet.</p>
+          } @else {
+            <mat-list>
+              @for (league of yourLeagues; track league.id) {
+                <mat-list-item>
+                  <a mat-button [routerLink]="leaguePath(league.id)">{{ league.name }}</a>
+                </mat-list-item>
+              }
+            </mat-list>
+          }
+        </mat-card>
+
+        <mat-card class="league-card">
+          <h2>Join by code</h2>
+          <div class="inline-form">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Join code</mat-label>
+              <input matInput [(ngModel)]="joinCode" (keyup.enter)="joinByCode()">
+            </mat-form-field>
+            <button mat-stroked-button (click)="joinByCode()">Join</button>
+          </div>
+        </mat-card>
+
+        <mat-card class="league-card">
+          <h2>Create a league</h2>
+          <div class="inline-form">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>League name</mat-label>
+              <input matInput [(ngModel)]="newLeagueName" (keyup.enter)="createLeague()">
+            </mat-form-field>
+            <button mat-stroked-button [disabled]="isCreatingLeague" (click)="createLeague()">
+              {{ isCreatingLeague ? 'Creating…' : 'Create' }}
+            </button>
+          </div>
+        </mat-card>
+      </div>
+    </mat-tab>
+  </mat-tab-group>
+</div>

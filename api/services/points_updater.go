@@ -39,6 +39,19 @@ func calculatePointsForPrediction(match models.Match, prediction models.Predicti
 	predHome := prediction.HomeScore
 	predAway := prediction.AwayScore
 
+	if prediction.Winner != 0 {
+		actualWinner := 0
+		if actualHome > actualAway {
+			actualWinner = match.HomeTeamID
+		} else if actualAway > actualHome {
+			actualWinner = match.AwayTeamID
+		}
+		if actualWinner != 0 && prediction.Winner == actualWinner {
+			return scoring.WinnerPoints
+		}
+		return 0
+	}
+
 	if activePowerup == "reversal" && actualHome != actualAway {
 		actualDiff := actualHome - actualAway
 		predDiff := predHome - predAway

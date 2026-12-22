@@ -8,6 +8,7 @@ import (
 	"predictball_api/handlers"
 	"predictball_api/services"
 	"strings"
+	_ "time/tzdata"
 
 	"github.com/joho/godotenv"
 )

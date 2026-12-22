@@ -92,6 +92,9 @@ func (s *PredictballAPIService) GetCompetition(ctx context.Context, code string)
 }
 
 func (s *PredictballAPIService) ResolveCompetitionID(ctx context.Context, code string) (string, error) {
+	if league := basketballLeagueFor(code); league != nil {
+		return league.ID, nil
+	}
 	if _, err := strconv.Atoi(code); err == nil {
 		return code, nil
 	}
@@ -301,12 +304,12 @@ func (s *PredictballAPIService) DeleteCompetition(ctx context.Context, compCodeO
 
 	// 4. Remove compIDStr from userLeagues.json
 	s.ensureUserLeaguesLoaded()
-	compIDInt, _ := strconv.Atoi(compIDStr)
+	compRef := models.CompetitionIDRef(compIDStr)
 
 	for uidStr, comps := range userLeagues {
 		var newComps []models.UserCompetitionLeagues
 		for _, c := range comps {
-			if c.CompetitionID != compIDInt {
+			if c.CompetitionID != compRef {
 				newComps = append(newComps, c)
 			}
 		}

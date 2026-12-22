@@ -16,7 +16,10 @@
             <th mat-header-cell *matHeaderCellDef> Name </th>
             <td mat-cell *matCellDef="let comp">
               <div style="display: inline-flex; align-items: center; gap: 0.5rem;">
-                <a mat-stroked-button color="primary" [routerLink]="['/competition', comp.code]">{{ comp.name }}</a>
+                <a mat-stroked-button color="primary" [routerLink]="comp.isBasketball ? ['/basketball'] : ['/competition', comp.code]">{{ comp.name }}</a>
+                @if (comp.isBasketball) {
+                  <mat-icon style="font-size: 1.1rem; width: 1.1rem; height: 1.1rem; color: #e65100;">sports_basketball</mat-icon>
+                }
                 @if (comp.isRetired) {
                   <span style="font-size: 0.75rem; background: #757575; color: #fff; padding: 2px 6px; border-radius: 4px; font-weight: bold;">Retired</span>
                 }
@@ -77,7 +80,7 @@
         <ng-container matColumnDef="goTo">
           <th mat-header-cell *matHeaderCellDef style="width: 50px;"></th>
           <td mat-cell *matCellDef="let task">
-            <a mat-icon-button [routerLink]="['/competition', task.competitionCode]" [queryParams]="{ matchday: task.matchday }">
+            <a mat-icon-button [routerLink]="task.isBasketball ? ['/basketball'] : ['/competition', task.competitionCode]" [queryParams]="task.isBasketball ? null : { matchday: task.matchday }">
               <mat-icon>chevron_right</mat-icon>
             </a>
           </td>
@@ -135,7 +138,10 @@
           <th mat-header-cell *matHeaderCellDef> Name </th>
           <td mat-cell *matCellDef="let comp">
             <div style="display: inline-flex; align-items: center; gap: 0.5rem;">
-              <a mat-button color="primary" [routerLink]="['/competition', comp.code]" (click)="closeJoinModal()">{{ comp.name }}</a>
+              <a mat-button color="primary" [routerLink]="comp.isBasketball ? ['/basketball'] : ['/competition', comp.code]" (click)="closeJoinModal()">{{ comp.name }}</a>
+              @if (comp.isBasketball) {
+                <mat-icon style="font-size: 1.1rem; width: 1.1rem; height: 1.1rem; color: #e65100;">sports_basketball</mat-icon>
+              }
               @if (comp.isRetired) {
                 <span style="font-size: 0.75rem; background: #757575; color: #fff; padding: 2px 6px; border-radius: 4px; font-weight: bold;">Retired</span>
               }
