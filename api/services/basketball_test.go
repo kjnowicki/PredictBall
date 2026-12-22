@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -243,6 +244,76 @@ func TestGetBasketballSchedule_FallsBackToCacheOnError(t *testing.T) {
 	}
 	if len(schedule) != 1 || schedule[0].ID != 1 {
 		t.Errorf("expected cached match 1, got %+v", schedule)
+	}
+}
+
+// GetBasketballGames used to fetch the -7d..+7d schedule window and then a
+// separate -1d..+3d window just for team metadata. Team info must now come
+// from the schedule fetch itself: exactly one window's worth of per-day
+// requests, with real team names in the response.
+func TestGetBasketballGames_TeamMetadataFromSingleFetch(t *testing.T) {
+	gameTime := time.Now().Add(3 * time.Hour)
+	svc, stub := newBasketballTestService(t, func(req *http.Request) *http.Response {
+		return jsonBodyResponse(http.StatusOK, espnScoreboardBody(
+			espnFixtureEvent("pre", "42", gameTime.Format(time.RFC3339), "14", "13", "0", "0"),
+		))
+	})
+
+	resp, err := svc.GetBasketballGames(context.Background(), "NBA")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// -7d..+7d window = 15 per-day requests; a second metadata fetch would
+	// add 5 more.
+	if dates := stub.requestedDates(); len(dates) != 15 {
+		t.Errorf("expected 15 per-day requests for a single window, got %d: %v", len(dates), dates)
+	}
+
+	if len(resp.GameDays) != 1 || len(resp.GameDays[0].Games) != 1 {
+		t.Fatalf("expected 1 game day with 1 game, got %+v", resp.GameDays)
+	}
+	game := resp.GameDays[0].Games[0]
+	if game.HomeTeam.ID != 14 || game.HomeTeam.Name != "Boston Celtics" {
+		t.Errorf("home team = %+v, want ID 14 Celtics from the schedule fetch", game.HomeTeam)
+	}
+	if game.AwayTeam.ID != 13 || game.AwayTeam.Name != "Los Angeles Lakers" {
+		t.Errorf("away team = %+v, want ID 13 Lakers from the schedule fetch", game.AwayTeam)
+	}
+}
+
+func TestGetBasketballMatch_UnknownIDReturnsError(t *testing.T) {
+	svc, _ := newBasketballTestService(t, func(req *http.Request) *http.Response {
+		return jsonBodyResponse(http.StatusOK, espnScoreboardBody(
+			espnFixtureEvent("pre", "1", time.Now().Add(3*time.Hour).Format(time.RFC3339), "14", "13", "0", "0"),
+		))
+	})
+	league := &BasketballLeague{ID: "NBA", Name: "NBA", Sport: "nba"}
+
+	// Prime the cumulative schedule cache with a single known match.
+	writeCache(svc, filepath.Join("cache", "schedules", "NBA_basketball"), []models.Match{{
+		ID:         1,
+		StartTime:  time.Now().Add(3 * time.Hour),
+		Status:     models.StatusScheduled,
+		HomeTeamID: 14,
+		AwayTeamID: 13,
+	}}, time.Hour)
+
+	found, err := svc.getBasketballMatch(context.Background(), league, "1")
+	if err != nil {
+		t.Fatalf("known match should resolve from the schedule cache: %v", err)
+	}
+	if found.ID != 1 {
+		t.Errorf("found match ID = %d, want 1", found.ID)
+	}
+
+	// Unknown ids must error instead of returning a synthetic placeholder.
+	_, err = svc.getBasketballMatch(context.Background(), league, "999")
+	if err == nil {
+		t.Fatal("expected an error for a match id absent from the schedule")
+	}
+	if !errors.Is(err, ErrMatchNotFound) {
+		t.Errorf("error = %v, want ErrMatchNotFound", err)
 	}
 }
 

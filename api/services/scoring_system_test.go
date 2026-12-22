@@ -52,6 +52,17 @@ func TestGetScoringSystem_WinnerPointsFallback(t *testing.T) {
 		}
 	})
 
+	t.Run("explicit winnerPoints of 0 is honoured", func(t *testing.T) {
+		writeScoringFile(t, `{"result": 3, "winnerPoints": 0}`)
+		scoring, err := svc.GetScoringSystem(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if scoring.WinnerPoints != 0 {
+			t.Errorf("WinnerPoints = %d, want explicit 0 (no fallback to result)", scoring.WinnerPoints)
+		}
+	})
+
 	t.Run("missing file is an error", func(t *testing.T) {
 		if err := os.Remove(filepath.Join("data", "scoringSystem.json")); err != nil {
 			t.Fatal(err)

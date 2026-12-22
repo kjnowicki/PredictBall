@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -292,6 +293,10 @@ func (h *APIHandler) HandleGetMatch(w http.ResponseWriter, r *http.Request) {
 	matchId := r.PathValue("matchId")
 	match, err := h.Service.GetMatch(r.Context(), compId, matchId)
 	if err != nil {
+		if errors.Is(err, services.ErrMatchNotFound) {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

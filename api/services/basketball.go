@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"net/http"
@@ -18,6 +19,11 @@ import (
 )
 
 const espnBaseURL = "https://site.api.espn.com/apis/site/v2/sports/basketball"
+
+// ErrMatchNotFound is returned when a match id cannot be resolved against the
+// cumulative schedule. Handlers map it to HTTP 404 instead of serving a
+// synthetic placeholder match that does not exist upstream.
+var ErrMatchNotFound = errors.New("match not found")
 
 // BasketballLeague is a virtual basketball competition served by the ESPN adapter.
 // Unlike football competitions, basketball leagues are registered in code, not
@@ -249,6 +255,15 @@ func espnTeamFromEvent(e basketball.Event, home bool) (BasketballTeamDTO, bool) 
 // merges it into the cache, so finished games from earlier game days keep their
 // results for points calculation while upcoming games stay predictable.
 func (s *PredictballAPIService) getBasketballSchedule(ctx context.Context, league *BasketballLeague) ([]models.Match, error) {
+	schedule, _, err := s.getBasketballScheduleWithTeams(ctx, league)
+	return schedule, err
+}
+
+// getBasketballScheduleWithTeams is getBasketballSchedule plus team metadata
+// (names, logos) extracted from the same scoreboard window. Callers that need
+// display data use this instead of fetching a second window, since the schedule
+// window is a superset of any recent window they would request.
+func (s *PredictballAPIService) getBasketballScheduleWithTeams(ctx context.Context, league *BasketballLeague) ([]models.Match, map[int]BasketballTeamDTO, error) {
 	now := time.Now()
 	scoreboard, fetchErr := s.fetchESPNScoreboard(ctx, league, now.AddDate(0, 0, -7), now.AddDate(0, 0, 7))
 
@@ -265,17 +280,24 @@ func (s *PredictballAPIService) getBasketballSchedule(ctx context.Context, leagu
 
 	if fetchErr != nil {
 		if cacheExists {
-			return existingSchedule, nil
+			return existingSchedule, nil, nil
 		}
-		return nil, fetchErr
+		return nil, nil, fetchErr
 	}
 
+	teamInfo := make(map[int]BasketballTeamDTO)
 	for _, e := range scoreboard.Events {
 		m, ok := espnEventToMatch(e)
 		if !ok {
 			continue
 		}
 		existingMap[m.ID] = m
+		if home, ok := espnTeamFromEvent(e, true); ok {
+			teamInfo[home.ID] = home
+		}
+		if away, ok := espnTeamFromEvent(e, false); ok {
+			teamInfo[away.ID] = away
+		}
 	}
 
 	updatedSchedule := make([]models.Match, 0, len(existingMap))
@@ -291,7 +313,7 @@ func (s *PredictballAPIService) getBasketballSchedule(ctx context.Context, leagu
 
 	s.ensureBasketballLeagueData(league.ID)
 
-	return updatedSchedule, nil
+	return updatedSchedule, teamInfo, nil
 }
 
 // ensureBasketballLeagueData creates the global league file for a basketball
@@ -361,23 +383,11 @@ func (s *PredictballAPIService) GetBasketballGames(ctx context.Context, compID s
 		return nil, fmt.Errorf("basketball competition not found: %s", compID)
 	}
 
-	schedule, err := s.getBasketballSchedule(ctx, league)
+	// Team metadata (names, logos) is extracted from the same scoreboard
+	// window the schedule was built from — no second ESPN fetch needed.
+	schedule, teamInfo, err := s.getBasketballScheduleWithTeams(ctx, league)
 	if err != nil {
 		return nil, err
-	}
-
-	// Re-fetch team metadata from a recent scoreboard window for logos/names.
-	now := time.Now()
-	teamInfo := make(map[int]BasketballTeamDTO)
-	if scoreboard, fetchErr := s.fetchESPNScoreboard(ctx, league, now.AddDate(0, 0, -1), now.AddDate(0, 0, 3)); fetchErr == nil {
-		for _, e := range scoreboard.Events {
-			if home, ok := espnTeamFromEvent(e, true); ok {
-				teamInfo[home.ID] = home
-			}
-			if away, ok := espnTeamFromEvent(e, false); ok {
-				teamInfo[away.ID] = away
-			}
-		}
 	}
 
 	et := basketballET()
@@ -395,9 +405,11 @@ func (s *PredictballAPIService) GetBasketballGames(ctx context.Context, compID s
 			continue
 		}
 		home, okHome := teamInfo[m.HomeTeamID]
-		away, okAway := teamInfo[m.AwayTeamID]
-		if !okHome || !okAway {
+		if !okHome {
 			home = BasketballTeamDTO{ID: m.HomeTeamID, Name: fmt.Sprintf("Team %d", m.HomeTeamID)}
+		}
+		away, okAway := teamInfo[m.AwayTeamID]
+		if !okAway {
 			away = BasketballTeamDTO{ID: m.AwayTeamID, Name: fmt.Sprintf("Team %d", m.AwayTeamID)}
 		}
 		daysMap[day] = append(daysMap[day], BasketballGameDTO{
@@ -435,7 +447,8 @@ func (s *PredictballAPIService) GetBasketballCompetitions(ctx context.Context) (
 
 // getBasketballMatch looks a match up in the cumulative schedule cache.
 // Basketball matches carry score/status data directly, so no enrichment
-// (lineups/scorers) is available or needed.
+// (lineups/scorers) is available or needed. Ids that are not in the
+// schedule return ErrMatchNotFound rather than a synthetic placeholder.
 func (s *PredictballAPIService) getBasketballMatch(ctx context.Context, league *BasketballLeague, matchID string) (*models.Match, error) {
 	idNum, err := strconv.Atoi(matchID)
 	if err != nil {
@@ -464,8 +477,5 @@ func (s *PredictballAPIService) getBasketballMatch(ctx context.Context, league *
 		}
 	}
 
-	return &models.Match{
-		ID:     idNum,
-		Status: models.StatusScheduled,
-	}, nil
+	return nil, fmt.Errorf("%w: basketball match %s is not in the schedule", ErrMatchNotFound, matchID)
 }
