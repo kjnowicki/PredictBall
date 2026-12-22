@@ -36,3 +36,57 @@ func TestStatusResponseWriter_DoubleWriteHeader(t *testing.T) {
 		t.Errorf("expected status code %d, got %d", http.StatusUnauthorized, sw.statusCode)
 	}
 }
+
+func TestCorsMiddleware_AllowedOriginsEnv(t *testing.T) {
+	okHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	t.Run("defaults when ALLOWED_ORIGINS is unset", func(t *testing.T) {
+		t.Setenv("ALLOWED_ORIGINS", "")
+
+		req := httptest.NewRequest(http.MethodOptions, "/competitions", nil)
+		req.Header.Set("Origin", "https://predict-ball.eu")
+		rec := httptest.NewRecorder()
+
+		corsMiddleware(okHandler).ServeHTTP(rec, req)
+
+		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "https://predict-ball.eu" {
+			t.Errorf("expected default origin allowed, got %q", got)
+		}
+
+		reqTest := httptest.NewRequest(http.MethodOptions, "/competitions", nil)
+		reqTest.Header.Set("Origin", "https://test.predict-ball.eu")
+		recTest := httptest.NewRecorder()
+
+		corsMiddleware(okHandler).ServeHTTP(recTest, reqTest)
+
+		if got := recTest.Header().Get("Access-Control-Allow-Origin"); got != "" {
+			t.Errorf("expected test origin disallowed by default, got %q", got)
+		}
+	})
+
+	t.Run("uses ALLOWED_ORIGINS env var when set", func(t *testing.T) {
+		t.Setenv("ALLOWED_ORIGINS", " https://test.predict-ball.eu/ , http://localhost:4200 ")
+
+		req := httptest.NewRequest(http.MethodOptions, "/competitions", nil)
+		req.Header.Set("Origin", "https://test.predict-ball.eu")
+		rec := httptest.NewRecorder()
+
+		corsMiddleware(okHandler).ServeHTTP(rec, req)
+
+		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "https://test.predict-ball.eu" {
+			t.Errorf("expected test origin allowed, got %q", got)
+		}
+
+		reqProd := httptest.NewRequest(http.MethodOptions, "/competitions", nil)
+		reqProd.Header.Set("Origin", "https://predict-ball.eu")
+		recProd := httptest.NewRecorder()
+
+		corsMiddleware(okHandler).ServeHTTP(recProd, reqProd)
+
+		if got := recProd.Header().Get("Access-Control-Allow-Origin"); got != "" {
+			t.Errorf("expected prod origin disallowed when not in ALLOWED_ORIGINS, got %q", got)
+		}
+	})
+}
