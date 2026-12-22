@@ -1,0 +1,25 @@
+services:
+  api-test:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: predictball-api-test
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      OFFLINE_MOCK_MODE: "true"
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://test.predict-ball.eu,http://localhost:4200}
+      SESSION_KEY: ${SESSION_KEY:-}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+    volumes:
+      - predictball_test_data:/app/data
+      - predictball_test_cache:/app/cache
+
+volumes:
+  predictball_test_data:
+    name: predictball_test_data
+  predictball_test_cache:
+    name: predictball_test_cache

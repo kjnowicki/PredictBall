@@ -988,14 +988,35 @@ func (h *APIHandler) HandleAdminUpdateDisplayName(w http.ResponseWriter, r *http
 	WriteJSON(w, http.StatusOK, map[string]string{"message": "display name updated successfully"})
 }
 
+func isOriginAllowed(origin string) bool {
+	if origin == "" {
+		return false
+	}
+	lowerOrigin := strings.TrimRight(strings.ToLower(strings.TrimSpace(origin)), "/")
+
+	rawAllowed := strings.TrimSpace(os.Getenv("ALLOWED_ORIGINS"))
+	if rawAllowed == "" {
+		return lowerOrigin == "https://predict-ball.eu" ||
+			lowerOrigin == "https://www.predict-ball.eu" ||
+			lowerOrigin == "http://localhost:4200"
+	}
+
+	for _, allowed := range strings.Split(rawAllowed, ",") {
+		normalized := strings.TrimRight(strings.ToLower(strings.TrimSpace(allowed)), "/")
+		if normalized != "" && lowerOrigin == normalized {
+			return true
+		}
+	}
+	return false
+}
+
 func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
-		lowerOrigin := strings.ToLower(origin)
-		isAllowed := lowerOrigin == "https://predict-ball.eu" || lowerOrigin == "https://www.predict-ball.eu" || lowerOrigin == "http://localhost:4200"
 
-		if isAllowed {
+		if isOriginAllowed(origin) {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Add("Vary", "Origin")
 		}
 
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")

@@ -1,0 +1,274 @@
+name: Deploy Test
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-ui-test:
+    name: Deploy UI (Test FTP)
+    runs-on: self-hosted
+    environment: test
+    defaults:
+      run:
+        working-directory: ui/predictball
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+          cache-dependency-path: ui/predictball/package-lock.json
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Create environment files
+        run: node -e "const fs = require('fs'); ['environment.ts', 'environment.development.ts', 'environment.test.ts'].forEach(f => { const target = 'src/environments/' + f; fs.copyFileSync(target + '.example', target); });"
+
+      - name: Build UI (Test)
+        run: npx ng build --configuration test
+
+      - name: Sync UI via FTP
+        env:
+          FTP_SERVER: ${{ secrets.TEST_FTP_SERVER || secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.TEST_FTP_USERNAME || secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.TEST_FTP_PASSWORD || secrets.FTP_PASSWORD }}
+          FTP_SERVER_DIR: ${{ secrets.TEST_FTP_SERVER_DIR }}
+        run: |
+          npm install basic-ftp --no-save
+          node -e "
+          const ftp = require('basic-ftp');
+          async function upload() {
+            const targetDir = (process.env.FTP_SERVER_DIR || '').trim();
+            if (!targetDir) {
+              console.error('TEST_FTP_SERVER_DIR secret is required to avoid overwriting production.');
+              process.exit(1);
+            }
+
+            const client = new ftp.Client(30000);
+            client.ftp.verbose = true;
+
+            let rawHost = (process.env.FTP_SERVER || '').trim();
+            let host = rawHost.replace(/^ftps?:\/\//i, '');
+            let port = 21;
+            if (host.includes(':')) {
+              const parts = host.split(':');
+              host = parts[0];
+              port = parseInt(parts[1], 10) || 21;
+            }
+            host = host.replace(/\/.*$/, '');
+
+            console.log('Normalized FTP Host:', host, 'Port:', port);
+
+            const accessOptions = {
+              host,
+              port,
+              user: (process.env.FTP_USERNAME || '').trim(),
+              password: (process.env.FTP_PASSWORD || '').trim()
+            };
+
+            try {
+              try {
+                await client.access({ ...accessOptions, secure: false });
+              } catch (accessErr) {
+                console.log('Plain FTP failed, trying explicit FTPS (TLS)...');
+                await client.access({ ...accessOptions, secure: 'explicit', secureOptions: { rejectUnauthorized: false } });
+              }
+
+              await client.ensureDir(targetDir);
+
+              try {
+                const list = await client.list();
+                for (const item of list) {
+                  if (item.isFile && /\.(js|html|css|map|json|ico|svg|png|jpg|txt)$/i.test(item.name)) {
+                    console.log('Removing old file:', item.name);
+                    await client.remove(item.name).catch(() => {});
+                  }
+                }
+              } catch (e) {
+                console.log('Note: Skipping old file cleanup step:', e.message);
+              }
+
+              console.log('Uploading Test UI bundle from dist/predictball/browser...');
+              await client.uploadFromDir('dist/predictball/browser');
+              console.log('Test UI successfully uploaded via FTP.');
+            } catch (err) {
+              console.error('FTP Deployment Error:', err);
+              process.exit(1);
+            }
+            client.close();
+          }
+          upload();
+          "
+
+  deploy-backend-test:
+    name: Deploy Backend (Test Docker)
+    runs-on: self-hosted
+    environment: test
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Sync prod cache folder (cache/ only, never data/)
+        shell: powershell
+        env:
+          HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
+          HETZNER_USERNAME: ${{ secrets.HETZNER_USERNAME }}
+          HETZNER_PASSWORD: ${{ secrets.HETZNER_PASSWORD }}
+          PROD_CACHE_DIR: ${{ vars.PROD_CACHE_DIR || '/root/cache' }}
+        run: |
+          $ErrorActionPreference = "Continue"
+          function Invoke-Docker {
+            $global:LASTEXITCODE = 0
+            if (Get-Command docker -ErrorAction SilentlyContinue) {
+              & docker @args
+            } elseif (Get-Command wsl -ErrorAction SilentlyContinue) {
+              & wsl -- docker @args
+            } else {
+              throw "Neither 'docker' nor 'wsl' was found in PATH."
+            }
+            if ($LASTEXITCODE -ne 0) {
+              throw "docker $($args -join ' ') failed (exit $LASTEXITCODE)"
+            }
+          }
+
+          npm install ssh2 --no-save
+          if (-not $? -or $LASTEXITCODE -ne 0) { exit 1 }
+          @'
+          const fs = require('fs');
+          const path = require('path');
+          const { Client } = require('ssh2');
+
+          const rawHost = (process.env.HETZNER_HOST || '').trim();
+          const username = (process.env.HETZNER_USERNAME || '').trim();
+          const password = (process.env.HETZNER_PASSWORD || '').trim();
+          const prodCacheDir = (process.env.PROD_CACHE_DIR || '/root/cache').trim().replace(/\/+$/, '');
+
+          if (!rawHost || !username || !password) {
+            console.log('Hetzner SSH secrets not configured; skipping prod cache sync (will use existing volume + mocks).');
+            process.exit(0);
+          }
+
+          if (!/(^|\/)cache$/i.test(prodCacheDir)) {
+            console.error('Refusing to sync PROD_CACHE_DIR that does not end with /cache:', prodCacheDir);
+            process.exit(1);
+          }
+
+          const host = rawHost.replace(/^(https?|ssh|sftp):\/\//i, '').replace(/\/.*$/, '').split(':')[0];
+          const tmpTar = path.join(process.cwd(), 'prod-cache.tar.gz');
+          if (fs.existsSync(tmpTar)) fs.unlinkSync(tmpTar);
+          const conn = new Client();
+
+          conn.on('ready', () => {
+            console.log('Connected to Hetzner. Streaming cache/ from', prodCacheDir);
+            const escapedDir = prodCacheDir.replace(/'/g, "'\\''");
+            const cmd = `if [ -d '${escapedDir}' ]; then tar -czf - -C '${escapedDir}' .; else exit 42; fi`;
+            conn.exec(cmd, (err, stream) => {
+              if (err) {
+                console.warn('SSH exec failed, continuing with existing test cache:', err.message);
+                conn.end();
+                process.exit(0);
+              }
+              const out = fs.createWriteStream(tmpTar);
+              let sshCode = null;
+              let fileDone = false;
+
+              const finalize = () => {
+                if (sshCode === null || !fileDone) return;
+                if (sshCode === 42) {
+                  console.warn('Prod cache directory not found at', prodCacheDir, '- continuing with existing test cache + mocks.');
+                  if (fs.existsSync(tmpTar)) fs.unlinkSync(tmpTar);
+                  return;
+                }
+                if (sshCode !== 0) {
+                  console.warn('Prod cache tar exited with code', sshCode, '- keeping existing test cache.');
+                  if (fs.existsSync(tmpTar)) fs.unlinkSync(tmpTar);
+                  return;
+                }
+                const size = fs.statSync(tmpTar).size;
+                console.log('Downloaded prod cache archive (' + size + ' bytes).');
+              };
+
+              stream.pipe(out);
+              stream.stderr.on('data', d => process.stderr.write(d));
+              out.on('finish', () => { fileDone = true; finalize(); });
+              stream.on('close', (code) => {
+                sshCode = code === null ? 0 : code;
+                conn.end();
+                finalize();
+              });
+            });
+          }).on('error', (err) => {
+            console.warn('SSH connection to Hetzner failed, continuing with existing test cache + mocks:', err.message);
+            if (fs.existsSync(tmpTar)) fs.unlinkSync(tmpTar);
+            process.exit(0);
+          }).connect({ host, username, password });
+          '@ | node
+
+          if (-not $? -or $LASTEXITCODE -ne 0) { exit 1 }
+
+          if (Test-Path "prod-cache.tar.gz") {
+            Write-Host "Importing prod cache/ into Docker volume predictball_test_cache..."
+            $importer = "predictball-cache-importer"
+            try {
+              $existing = Invoke-Docker ps -aq -f "name=^${importer}$"
+              if ($existing) { Invoke-Docker rm -f $importer | Out-Null }
+
+              Invoke-Docker volume create predictball_test_cache | Out-Null
+              Invoke-Docker create --name $importer -v predictball_test_cache:/cache alpine sh -c "rm -rf /cache/* && tar -xzf /tmp/prod-cache.tar.gz -C /cache" | Out-Null
+              Invoke-Docker cp prod-cache.tar.gz "${importer}:/tmp/prod-cache.tar.gz"
+              Invoke-Docker start -a $importer
+
+              Write-Host "Successfully synced prod cache/ into predictball_test_cache."
+            } finally {
+              try {
+                $existing = Invoke-Docker ps -aq -f "name=^${importer}$"
+                if ($existing) { Invoke-Docker rm -f $importer | Out-Null }
+              } catch {}
+              Remove-Item -Path "prod-cache.tar.gz" -Force -ErrorAction SilentlyContinue
+            }
+          }
+
+      - name: Build and recreate test API container
+        shell: powershell
+        env:
+          ALLOWED_ORIGINS: ${{ vars.TEST_ALLOWED_ORIGINS || 'https://test.predict-ball.eu,http://localhost:4200' }}
+          SESSION_KEY: ${{ secrets.TEST_SESSION_KEY }}
+          ADMIN_USERNAME: ${{ secrets.TEST_ADMIN_USERNAME }}
+          ADMIN_PASSWORD: ${{ secrets.TEST_ADMIN_PASSWORD }}
+          ADMIN_TOKEN: ${{ secrets.TEST_ADMIN_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Continue"
+          $forwardVars = "ALLOWED_ORIGINS:SESSION_KEY:ADMIN_USERNAME:ADMIN_PASSWORD:ADMIN_TOKEN"
+          if ($env:WSLENV) {
+            $env:WSLENV = "$($env:WSLENV):$forwardVars"
+          } else {
+            $env:WSLENV = $forwardVars
+          }
+
+          function Invoke-Docker {
+            $global:LASTEXITCODE = 0
+            if (Get-Command docker -ErrorAction SilentlyContinue) {
+              & docker @args
+            } elseif (Get-Command wsl -ErrorAction SilentlyContinue) {
+              & wsl -- docker @args
+            } else {
+              throw "Neither 'docker' nor 'wsl' was found in PATH."
+            }
+            if ($LASTEXITCODE -ne 0) {
+              throw "docker $($args -join ' ') failed (exit $LASTEXITCODE)"
+            }
+          }
+
+          Invoke-Docker compose -f docker-compose.test.yml up -d --build --force-recreate
