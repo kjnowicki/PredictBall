@@ -129,15 +129,22 @@ jobs:
           PROD_CACHE_DIR: ${{ vars.PROD_CACHE_DIR || '/root/cache' }}
         run: |
           $ErrorActionPreference = "Continue"
-          if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-            $dockerBin = "C:\Program Files\Docker\Docker\resources\bin"
-            if (Test-Path "$dockerBin\docker.exe") {
-              $env:PATH = "$dockerBin;$env:PATH"
+          function Invoke-Docker {
+            $global:LASTEXITCODE = 0
+            if (Get-Command docker -ErrorAction SilentlyContinue) {
+              & docker @args
+            } elseif (Get-Command wsl -ErrorAction SilentlyContinue) {
+              & wsl -- docker @args
+            } else {
+              throw "Neither 'docker' nor 'wsl' was found in PATH."
+            }
+            if ($LASTEXITCODE -ne 0) {
+              throw "docker $($args -join ' ') failed (exit $LASTEXITCODE)"
             }
           }
 
           npm install ssh2 --no-save
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not $? -or $LASTEXITCODE -ne 0) { exit 1 }
           @'
           const fs = require('fs');
           const path = require('path');
@@ -209,33 +216,26 @@ jobs:
           }).connect({ host, username, password });
           '@ | node
 
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not $? -or $LASTEXITCODE -ne 0) { exit 1 }
 
           if (Test-Path "prod-cache.tar.gz") {
             Write-Host "Importing prod cache/ into Docker volume predictball_test_cache..."
             $importer = "predictball-cache-importer"
             try {
-              $existing = docker ps -aq -f "name=^${importer}$"
-              if ($existing) { docker rm -f $importer | Out-Null }
+              $existing = Invoke-Docker ps -aq -f "name=^${importer}$"
+              if ($existing) { Invoke-Docker rm -f $importer | Out-Null }
 
-              docker volume create predictball_test_cache | Out-Null
-              if ($LASTEXITCODE -ne 0) { throw "docker volume create failed ($LASTEXITCODE)" }
-
-              docker create --name $importer -v predictball_test_cache:/cache alpine sh -c "rm -rf /cache/* && tar -xzf /tmp/prod-cache.tar.gz -C /cache" | Out-Null
-              if ($LASTEXITCODE -ne 0) { throw "docker create failed ($LASTEXITCODE)" }
-
-              docker cp prod-cache.tar.gz "${importer}:/tmp/prod-cache.tar.gz"
-              if ($LASTEXITCODE -ne 0) { throw "docker cp failed ($LASTEXITCODE)" }
-
-              docker start -a $importer
-              if ($LASTEXITCODE -ne 0) { throw "docker start (tar extract) failed ($LASTEXITCODE)" }
+              Invoke-Docker volume create predictball_test_cache | Out-Null
+              Invoke-Docker create --name $importer -v predictball_test_cache:/cache alpine sh -c "rm -rf /cache/* && tar -xzf /tmp/prod-cache.tar.gz -C /cache" | Out-Null
+              Invoke-Docker cp prod-cache.tar.gz "${importer}:/tmp/prod-cache.tar.gz"
+              Invoke-Docker start -a $importer
 
               Write-Host "Successfully synced prod cache/ into predictball_test_cache."
             } finally {
-              if (Get-Command docker -ErrorAction SilentlyContinue) {
-                $existing = docker ps -aq -f "name=^${importer}$"
-                if ($existing) { docker rm -f $importer | Out-Null }
-              }
+              try {
+                $existing = Invoke-Docker ps -aq -f "name=^${importer}$"
+                if ($existing) { Invoke-Docker rm -f $importer | Out-Null }
+              } catch {}
               Remove-Item -Path "prod-cache.tar.gz" -Force -ErrorAction SilentlyContinue
             }
           }
@@ -250,11 +250,25 @@ jobs:
           ADMIN_TOKEN: ${{ secrets.TEST_ADMIN_TOKEN }}
         run: |
           $ErrorActionPreference = "Continue"
-          if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-            $dockerBin = "C:\Program Files\Docker\Docker\resources\bin"
-            if (Test-Path "$dockerBin\docker.exe") {
-              $env:PATH = "$dockerBin;$env:PATH"
+          $forwardVars = "ALLOWED_ORIGINS:SESSION_KEY:ADMIN_USERNAME:ADMIN_PASSWORD:ADMIN_TOKEN"
+          if ($env:WSLENV) {
+            $env:WSLENV = "$($env:WSLENV):$forwardVars"
+          } else {
+            $env:WSLENV = $forwardVars
+          }
+
+          function Invoke-Docker {
+            $global:LASTEXITCODE = 0
+            if (Get-Command docker -ErrorAction SilentlyContinue) {
+              & docker @args
+            } elseif (Get-Command wsl -ErrorAction SilentlyContinue) {
+              & wsl -- docker @args
+            } else {
+              throw "Neither 'docker' nor 'wsl' was found in PATH."
+            }
+            if ($LASTEXITCODE -ne 0) {
+              throw "docker $($args -join ' ') failed (exit $LASTEXITCODE)"
             }
           }
-          docker compose -f docker-compose.test.yml up -d --build --force-recreate
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Invoke-Docker compose -f docker-compose.test.yml up -d --build --force-recreate
