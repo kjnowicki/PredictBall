@@ -12,7 +12,7 @@ permissions:
 jobs:
   deploy-ui-test:
     name: Deploy UI (Test FTP)
-    runs-on: self-hosted
+    runs-on: [self-hosted, windows]
     environment: test
     defaults:
       run:
@@ -113,39 +113,29 @@ jobs:
 
   deploy-backend-test:
     name: Deploy Backend (Test Docker)
-    runs-on: self-hosted
+    runs-on: [self-hosted, linux]
     environment: test
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       - name: Sync prod cache folder (cache/ only, never data/)
-        shell: powershell
+        shell: bash
         env:
           HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
           HETZNER_USERNAME: ${{ secrets.HETZNER_USERNAME }}
           HETZNER_PASSWORD: ${{ secrets.HETZNER_PASSWORD }}
           PROD_CACHE_DIR: ${{ vars.PROD_CACHE_DIR || '/root/cache' }}
         run: |
-          $ErrorActionPreference = "Continue"
-          function Invoke-Docker {
-            $global:LASTEXITCODE = 0
-            if (Get-Command docker -ErrorAction SilentlyContinue) {
-              & docker @args
-            } elseif (Get-Command wsl -ErrorAction SilentlyContinue) {
-              & wsl -- docker @args
-            } else {
-              throw "Neither 'docker' nor 'wsl' was found in PATH."
-            }
-            if ($LASTEXITCODE -ne 0) {
-              throw "docker $($args -join ' ') failed (exit $LASTEXITCODE)"
-            }
-          }
-
+          set -euo pipefail
           npm install ssh2 --no-save
-          if (-not $? -or $LASTEXITCODE -ne 0) { exit 1 }
-          @'
+          node <<'EOF'
           const fs = require('fs');
           const path = require('path');
           const { Client } = require('ssh2');
@@ -214,34 +204,27 @@ jobs:
             if (fs.existsSync(tmpTar)) fs.unlinkSync(tmpTar);
             process.exit(0);
           }).connect({ host, username, password });
-          '@ | node
+          EOF
 
-          if (-not $? -or $LASTEXITCODE -ne 0) { exit 1 }
-
-          if (Test-Path "prod-cache.tar.gz") {
-            Write-Host "Importing prod cache/ into Docker volume predictball_test_cache..."
-            $importer = "predictball-cache-importer"
-            try {
-              $existing = Invoke-Docker ps -aq -f "name=^${importer}$"
-              if ($existing) { Invoke-Docker rm -f $importer | Out-Null }
-
-              Invoke-Docker volume create predictball_test_cache | Out-Null
-              Invoke-Docker create --name $importer -v predictball_test_cache:/cache alpine sh -c "rm -rf /cache/* && tar -xzf /tmp/prod-cache.tar.gz -C /cache" | Out-Null
-              Invoke-Docker cp prod-cache.tar.gz "${importer}:/tmp/prod-cache.tar.gz"
-              Invoke-Docker start -a $importer
-
-              Write-Host "Successfully synced prod cache/ into predictball_test_cache."
-            } finally {
-              try {
-                $existing = Invoke-Docker ps -aq -f "name=^${importer}$"
-                if ($existing) { Invoke-Docker rm -f $importer | Out-Null }
-              } catch {}
-              Remove-Item -Path "prod-cache.tar.gz" -Force -ErrorAction SilentlyContinue
+          if [ -f "prod-cache.tar.gz" ]; then
+            echo "Importing prod cache/ into Docker volume predictball_test_cache..."
+            IMPORTER="predictball-cache-importer"
+            cleanup() {
+              docker rm -f "$IMPORTER" >/dev/null 2>&1 || true
+              rm -f prod-cache.tar.gz
             }
-          }
+            trap cleanup EXIT
+
+            docker rm -f "$IMPORTER" >/dev/null 2>&1 || true
+            docker volume create predictball_test_cache >/dev/null
+            docker create --name "$IMPORTER" -v predictball_test_cache:/cache alpine sh -c 'rm -rf /cache/* && tar -xzf /tmp/prod-cache.tar.gz -C /cache' >/dev/null
+            docker cp prod-cache.tar.gz "${IMPORTER}:/tmp/prod-cache.tar.gz"
+            docker start -a "$IMPORTER"
+            echo "Successfully synced prod cache/ into predictball_test_cache."
+          fi
 
       - name: Build and recreate test API container
-        shell: powershell
+        shell: bash
         env:
           ALLOWED_ORIGINS: ${{ vars.TEST_ALLOWED_ORIGINS || 'https://test.predict-ball.eu,http://localhost:4200' }}
           SESSION_KEY: ${{ secrets.TEST_SESSION_KEY }}
@@ -249,26 +232,5 @@ jobs:
           ADMIN_PASSWORD: ${{ secrets.TEST_ADMIN_PASSWORD }}
           ADMIN_TOKEN: ${{ secrets.TEST_ADMIN_TOKEN }}
         run: |
-          $ErrorActionPreference = "Continue"
-          $forwardVars = "ALLOWED_ORIGINS:SESSION_KEY:ADMIN_USERNAME:ADMIN_PASSWORD:ADMIN_TOKEN"
-          if ($env:WSLENV) {
-            $env:WSLENV = "$($env:WSLENV):$forwardVars"
-          } else {
-            $env:WSLENV = $forwardVars
-          }
-
-          function Invoke-Docker {
-            $global:LASTEXITCODE = 0
-            if (Get-Command docker -ErrorAction SilentlyContinue) {
-              & docker @args
-            } elseif (Get-Command wsl -ErrorAction SilentlyContinue) {
-              & wsl -- docker @args
-            } else {
-              throw "Neither 'docker' nor 'wsl' was found in PATH."
-            }
-            if ($LASTEXITCODE -ne 0) {
-              throw "docker $($args -join ' ') failed (exit $LASTEXITCODE)"
-            }
-          }
-
-          Invoke-Docker compose -f docker-compose.test.yml up -d --build --force-recreate
+          set -euo pipefail
+          docker compose -f docker-compose.test.yml up -d --build --force-recreate

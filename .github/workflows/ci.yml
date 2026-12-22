@@ -16,7 +16,7 @@ permissions:
 jobs:
   api:
     name: API (Go)
-    runs-on: self-hosted
+    runs-on: [self-hosted, windows]
     defaults:
       run:
         working-directory: api
@@ -42,7 +42,7 @@ jobs:
 
   ui:
     name: UI (Angular)
-    runs-on: self-hosted
+    runs-on: [self-hosted, windows]
     defaults:
       run:
         working-directory: ui/predictball
