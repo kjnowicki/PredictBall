@@ -128,11 +128,19 @@ jobs:
           HETZNER_PASSWORD: ${{ secrets.HETZNER_PASSWORD }}
           PROD_CACHE_DIR: ${{ vars.PROD_CACHE_DIR || '/root/cache' }}
         run: |
+          $ErrorActionPreference = "Continue"
+          if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+            $dockerBin = "C:\Program Files\Docker\Docker\resources\bin"
+            if (Test-Path "$dockerBin\docker.exe") {
+              $env:PATH = "$dockerBin;$env:PATH"
+            }
+          }
+
           npm install ssh2 --no-save
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           @'
           const fs = require('fs');
           const path = require('path');
-          const { spawnSync } = require('child_process');
           const { Client } = require('ssh2');
 
           const rawHost = (process.env.HETZNER_HOST || '').trim();
@@ -152,6 +160,7 @@ jobs:
 
           const host = rawHost.replace(/^(https?|ssh|sftp):\/\//i, '').replace(/\/.*$/, '').split(':')[0];
           const tmpTar = path.join(process.cwd(), 'prod-cache.tar.gz');
+          if (fs.existsSync(tmpTar)) fs.unlinkSync(tmpTar);
           const conn = new Client();
 
           conn.on('ready', () => {
@@ -165,35 +174,32 @@ jobs:
                 process.exit(0);
               }
               const out = fs.createWriteStream(tmpTar);
+              let sshCode = null;
+              let fileDone = false;
+
+              const finalize = () => {
+                if (sshCode === null || !fileDone) return;
+                if (sshCode === 42) {
+                  console.warn('Prod cache directory not found at', prodCacheDir, '- continuing with existing test cache + mocks.');
+                  if (fs.existsSync(tmpTar)) fs.unlinkSync(tmpTar);
+                  return;
+                }
+                if (sshCode !== 0) {
+                  console.warn('Prod cache tar exited with code', sshCode, '- keeping existing test cache.');
+                  if (fs.existsSync(tmpTar)) fs.unlinkSync(tmpTar);
+                  return;
+                }
+                const size = fs.statSync(tmpTar).size;
+                console.log('Downloaded prod cache archive (' + size + ' bytes).');
+              };
+
               stream.pipe(out);
               stream.stderr.on('data', d => process.stderr.write(d));
+              out.on('finish', () => { fileDone = true; finalize(); });
               stream.on('close', (code) => {
+                sshCode = code === null ? 0 : code;
                 conn.end();
-                out.end(() => {
-                  try {
-                    if (code === 42) {
-                      console.warn('Prod cache directory not found at', prodCacheDir, '- continuing with existing test cache + mocks.');
-                      return;
-                    }
-                    if (code !== 0) {
-                      console.warn('Prod cache tar exited with code', code, '- keeping existing test cache.');
-                      return;
-                    }
-                    console.log('Importing prod cache/ into Docker volume predictball_test_cache...');
-                    const tarBuf = fs.readFileSync(tmpTar);
-                    const res = spawnSync('docker', ['run', '--rm', '-i', '-v', 'predictball_test_cache:/cache', 'alpine', 'sh', '-c', 'rm -rf /cache/* && tar -xzf - -C /cache'], {
-                      input: tarBuf,
-                      stdio: ['pipe', 'inherit', 'inherit']
-                    });
-                    if (res.status !== 0) {
-                      console.error('Failed to import cache into predictball_test_cache volume (exit', res.status, ')');
-                      process.exit(res.status || 1);
-                    }
-                    console.log('Successfully synced prod cache/ into predictball_test_cache.');
-                  } finally {
-                    if (fs.existsSync(tmpTar)) fs.unlinkSync(tmpTar);
-                  }
-                });
+                finalize();
               });
             });
           }).on('error', (err) => {
@@ -202,6 +208,37 @@ jobs:
             process.exit(0);
           }).connect({ host, username, password });
           '@ | node
+
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          if (Test-Path "prod-cache.tar.gz") {
+            Write-Host "Importing prod cache/ into Docker volume predictball_test_cache..."
+            $importer = "predictball-cache-importer"
+            try {
+              $existing = docker ps -aq -f "name=^${importer}$"
+              if ($existing) { docker rm -f $importer | Out-Null }
+
+              docker volume create predictball_test_cache | Out-Null
+              if ($LASTEXITCODE -ne 0) { throw "docker volume create failed ($LASTEXITCODE)" }
+
+              docker create --name $importer -v predictball_test_cache:/cache alpine sh -c "rm -rf /cache/* && tar -xzf /tmp/prod-cache.tar.gz -C /cache" | Out-Null
+              if ($LASTEXITCODE -ne 0) { throw "docker create failed ($LASTEXITCODE)" }
+
+              docker cp prod-cache.tar.gz "${importer}:/tmp/prod-cache.tar.gz"
+              if ($LASTEXITCODE -ne 0) { throw "docker cp failed ($LASTEXITCODE)" }
+
+              docker start -a $importer
+              if ($LASTEXITCODE -ne 0) { throw "docker start (tar extract) failed ($LASTEXITCODE)" }
+
+              Write-Host "Successfully synced prod cache/ into predictball_test_cache."
+            } finally {
+              if (Get-Command docker -ErrorAction SilentlyContinue) {
+                $existing = docker ps -aq -f "name=^${importer}$"
+                if ($existing) { docker rm -f $importer | Out-Null }
+              }
+              Remove-Item -Path "prod-cache.tar.gz" -Force -ErrorAction SilentlyContinue
+            }
+          }
 
       - name: Build and recreate test API container
         shell: powershell
@@ -212,4 +249,12 @@ jobs:
           ADMIN_PASSWORD: ${{ secrets.TEST_ADMIN_PASSWORD }}
           ADMIN_TOKEN: ${{ secrets.TEST_ADMIN_TOKEN }}
         run: |
+          $ErrorActionPreference = "Continue"
+          if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+            $dockerBin = "C:\Program Files\Docker\Docker\resources\bin"
+            if (Test-Path "$dockerBin\docker.exe") {
+              $env:PATH = "$dockerBin;$env:PATH"
+            }
+          }
           docker compose -f docker-compose.test.yml up -d --build --force-recreate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
