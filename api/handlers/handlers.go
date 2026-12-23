@@ -93,6 +93,23 @@ func NewAPIHandler(svc services.APIService) *APIHandler {
 	}
 }
 
+func sessionCookieSettings(r *http.Request) (bool, http.SameSite) {
+	sameSite := http.SameSiteLaxMode
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("COOKIE_SAMESITE"))) {
+	case "none":
+		sameSite = http.SameSiteNoneMode
+	case "strict":
+		sameSite = http.SameSiteStrictMode
+	}
+
+	secure := sameSite == http.SameSiteNoneMode ||
+		strings.HasPrefix(strings.ToLower(r.Header.Get("Origin")), "https://") ||
+		strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") ||
+		r.TLS != nil
+
+	return secure, sameSite
+}
+
 func (h *APIHandler) setSessionCookie(w http.ResponseWriter, r *http.Request, userID int) {
 	expiration := time.Now().Add(24 * time.Hour)
 	plaintext := fmt.Sprintf("%d:%d", userID, expiration.Unix())
@@ -102,11 +119,7 @@ func (h *APIHandler) setSessionCookie(w http.ResponseWriter, r *http.Request, us
 		return
 	}
 
-	secure := false
-	origin := r.Header.Get("Origin")
-	if strings.HasPrefix(strings.ToLower(origin), "https://") {
-		secure = true
-	}
+	secure, sameSite := sessionCookieSettings(r)
 
 	http.SetCookie(w, &http.Cookie{
 		Name:     "session",
@@ -116,7 +129,7 @@ func (h *APIHandler) setSessionCookie(w http.ResponseWriter, r *http.Request, us
 		MaxAge:   86400,
 		HttpOnly: true,
 		Secure:   secure,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: sameSite,
 	})
 }
 
@@ -468,11 +481,7 @@ func (h *APIHandler) HandleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Clear session cookie
-	secure := false
-	origin := r.Header.Get("Origin")
-	if strings.HasPrefix(strings.ToLower(origin), "https://") {
-		secure = true
-	}
+	secure, sameSite := sessionCookieSettings(r)
 	http.SetCookie(w, &http.Cookie{
 		Name:     "session",
 		Value:    "",
@@ -480,18 +489,14 @@ func (h *APIHandler) HandleDeleteUser(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   -1,
 		HttpOnly: true,
 		Secure:   secure,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: sameSite,
 	})
 
 	WriteJSON(w, http.StatusOK, map[string]string{"message": "success"})
 }
 
 func (h *APIHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
-	secure := false
-	origin := r.Header.Get("Origin")
-	if strings.HasPrefix(strings.ToLower(origin), "https://") {
-		secure = true
-	}
+	secure, sameSite := sessionCookieSettings(r)
 
 	http.SetCookie(w, &http.Cookie{
 		Name:     "session",
@@ -500,7 +505,7 @@ func (h *APIHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   -1,
 		HttpOnly: true,
 		Secure:   secure,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: sameSite,
 	})
 	WriteJSON(w, http.StatusOK, map[string]string{"message": "logged out"})
 }

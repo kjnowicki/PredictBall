@@ -33,7 +33,25 @@ jobs:
         run: npm ci
 
       - name: Create environment files
-        run: node -e "const fs = require('fs'); ['environment.ts', 'environment.development.ts', 'environment.test.ts'].forEach(f => { const target = 'src/environments/' + f; fs.copyFileSync(target + '.example', target); });"
+        env:
+          TEST_API_URL: ${{ secrets.TEST_API_URL }}
+        run: |
+          node -e "
+          const fs = require('fs');
+          ['environment.ts', 'environment.development.ts'].forEach(f => {
+            const target = 'src/environments/' + f;
+            fs.copyFileSync(target + '.example', target);
+          });
+          const testApiUrl = (process.env.TEST_API_URL || '').trim().replace(/\/+$/, '');
+          if (!testApiUrl) {
+            console.error('TEST_API_URL secret is required for test UI build.');
+            process.exit(1);
+          }
+          fs.writeFileSync(
+            'src/environments/environment.test.ts',
+            'export const environment = {\n  production: true,\n  apiUrl: ' + JSON.stringify(testApiUrl) + '\n};\n'
+          );
+          "
 
       - name: Build UI (Test)
         run: npx ng build --configuration test
