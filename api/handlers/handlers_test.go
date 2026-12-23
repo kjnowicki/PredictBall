@@ -90,3 +90,26 @@ func TestCorsMiddleware_AllowedOriginsEnv(t *testing.T) {
 		}
 	})
 }
+
+func TestSessionCookieSettings_CookieSameSiteEnv(t *testing.T) {
+	t.Run("defaults to SameSiteLax when COOKIE_SAMESITE is unset", func(t *testing.T) {
+		t.Setenv("COOKIE_SAMESITE", "")
+		req := httptest.NewRequest(http.MethodPost, "/user/authenticate", nil)
+		req.Header.Set("Origin", "https://predict-ball.eu")
+
+		secure, sameSite := sessionCookieSettings(req)
+		if !secure || sameSite != http.SameSiteLaxMode {
+			t.Errorf("expected secure=true sameSite=Lax, got secure=%v sameSite=%v", secure, sameSite)
+		}
+	})
+
+	t.Run("uses SameSiteNone and forces Secure when COOKIE_SAMESITE=none", func(t *testing.T) {
+		t.Setenv("COOKIE_SAMESITE", "none")
+		req := httptest.NewRequest(http.MethodPost, "/user/authenticate", nil)
+
+		secure, sameSite := sessionCookieSettings(req)
+		if !secure || sameSite != http.SameSiteNoneMode {
+			t.Errorf("expected secure=true sameSite=None, got secure=%v sameSite=%v", secure, sameSite)
+		}
+	})
+}
