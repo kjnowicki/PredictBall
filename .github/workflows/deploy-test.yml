@@ -1,10 +1,14 @@
 name: Deploy Test
 
 on:
-  push:
-    branches:
-      - main
+  schedule:
+    # Nightly build at 02:00 UTC (03:00 CET / 04:00 CEST)
+    - cron: '0 2 * * *'
   workflow_dispatch:
+
+concurrency:
+  group: deploy-test
+  cancel-in-progress: false
 
 permissions:
   contents: read
