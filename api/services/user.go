@@ -21,6 +21,9 @@ var userLeaguesLastModified time.Time
 var userLeagues map[string][]models.UserCompetitionLeagues
 
 func (s *PredictballAPIService) initUsers() {
+	if s.users == nil {
+		s.users = make(map[string]models.User)
+	}
 	info, err := os.Stat("data/users.json")
 	if err != nil {
 		usersLoaded = true
@@ -100,6 +103,138 @@ func (s *PredictballAPIService) saveUsers() {
 	}
 }
 
+func (s *PredictballAPIService) saveUserLeagues() {
+	os.MkdirAll("data", 0755)
+	ulData := make([]models.UserLeagues, 0, len(userLeagues))
+	for uidStr, c := range userLeagues {
+		uidInt, _ := strconv.Atoi(uidStr)
+		ulData = append(ulData, models.UserLeagues{
+			UserID:       uidInt,
+			Competitions: c,
+		})
+	}
+	if bUL, err := json.MarshalIndent(ulData, "", "  "); err == nil {
+		if err := os.WriteFile("data/userLeagues.json", bUL, 0644); err == nil {
+			if info, err := os.Stat("data/userLeagues.json"); err == nil {
+				userLeaguesLastModified = info.ModTime()
+			}
+		}
+	}
+}
+
+func (s *PredictballAPIService) removeUserFromAllLeagues(uid int) {
+	compsDir := filepath.Join("data", "competitions")
+	compEntries, err := os.ReadDir(compsDir)
+	if err != nil {
+		return
+	}
+
+	for _, compEntry := range compEntries {
+		if !compEntry.IsDir() {
+			continue
+		}
+		leaguesDir := filepath.Join(compsDir, compEntry.Name(), "leagues")
+		files, err := os.ReadDir(leaguesDir)
+		if err != nil {
+			continue
+		}
+		for _, f := range files {
+			if f.IsDir() || !strings.HasSuffix(f.Name(), ".json") {
+				continue
+			}
+			leaguePath := filepath.Join(leaguesDir, f.Name())
+			data, err := os.ReadFile(leaguePath)
+			if err != nil {
+				continue
+			}
+
+			var leagueObj map[string]any
+			if err := json.Unmarshal(data, &leagueObj); err != nil {
+				continue
+			}
+
+			updated := false
+			if rawUserIDs, ok := leagueObj["userIds"].([]any); ok {
+				newIDs := make([]any, 0, len(rawUserIDs))
+				idsUpdated := false
+				for _, rawID := range rawUserIDs {
+					var memberID int
+					switch v := rawID.(type) {
+					case float64:
+						memberID = int(v)
+					case int:
+						memberID = v
+					case string:
+						memberID, _ = strconv.Atoi(v)
+					}
+					if memberID == uid {
+						idsUpdated = true
+					} else {
+						newIDs = append(newIDs, rawID)
+					}
+				}
+				if idsUpdated {
+					leagueObj["userIds"] = newIDs
+					updated = true
+				}
+			}
+
+			if rawUsers, ok := leagueObj["users"].([]any); ok {
+				newUsers := make([]any, 0, len(rawUsers))
+				usersUpdated := false
+				for _, rawU := range rawUsers {
+					if uMap, ok := rawU.(map[string]any); ok {
+						var memberID int
+						if idVal, ok := uMap["userId"]; ok {
+							switch v := idVal.(type) {
+							case float64:
+								memberID = int(v)
+							case int:
+								memberID = v
+							case string:
+								memberID, _ = strconv.Atoi(v)
+							}
+						}
+						if memberID == uid {
+							usersUpdated = true
+							continue
+						}
+					}
+					newUsers = append(newUsers, rawU)
+				}
+				if usersUpdated {
+					leagueObj["users"] = newUsers
+					updated = true
+				}
+			}
+
+			if updated {
+				if b, err := json.MarshalIndent(leagueObj, "", "  "); err == nil {
+					_ = os.WriteFile(leaguePath, b, 0644)
+				}
+			}
+		}
+	}
+}
+
+func (s *PredictballAPIService) cleanupDeletedUserData(userID string) {
+	s.initUserLeagues()
+	if _, exists := userLeagues[userID]; exists {
+		delete(userLeagues, userID)
+		s.saveUserLeagues()
+	}
+
+	if uid, err := strconv.Atoi(userID); err == nil {
+		s.removeUserFromAllLeagues(uid)
+	}
+
+	cleanUserID := filepath.Base(filepath.Clean(userID))
+	if cleanUserID != "" && cleanUserID != "." && cleanUserID != ".." {
+		userDir := filepath.Join("data", "users", cleanUserID)
+		_ = os.RemoveAll(userDir)
+	}
+}
+
 func (s *PredictballAPIService) GetUser(ctx context.Context, userID string) (*models.User, error) {
 	s.ensureUsersLoaded()
 
@@ -127,7 +262,16 @@ func (s *PredictballAPIService) PutUser(ctx context.Context, user models.User) (
 	}
 
 	if user.ID == 0 {
-		user.ID = len(s.users) + 1
+		maxID := 0
+		for idStr, u := range s.users {
+			if u.ID > maxID {
+				maxID = u.ID
+			}
+			if id, err := strconv.Atoi(idStr); err == nil && id > maxID {
+				maxID = id
+			}
+		}
+		user.ID = maxID + 1
 		user.NameLastChanged = time.Now()
 	}
 
@@ -215,6 +359,7 @@ func (s *PredictballAPIService) DeleteUser(ctx context.Context, userID string, p
 
 	delete(s.users, userID)
 	s.saveUsers()
+	s.cleanupDeletedUserData(userID)
 
 	return nil
 }
@@ -320,13 +465,7 @@ func (s *PredictballAPIService) AdminDeleteUser(ctx context.Context, userID stri
 
 	delete(s.users, userID)
 	s.saveUsers()
-
-	// Clean up user folder in data/users/{userID}
-	if strings.Contains(userID, "..") || strings.Contains(userID, "/") || strings.Contains(userID, "\\") {
-		userID = filepath.Base(filepath.Clean(userID))
-	}
-	userDir := filepath.Join("data", "users", filepath.Base(filepath.Clean(userID)))
-	_ = os.RemoveAll(userDir)
+	s.cleanupDeletedUserData(userID)
 
 	return nil
 }
