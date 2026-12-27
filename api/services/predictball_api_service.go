@@ -21,8 +21,9 @@ type PredictballAPIService struct {
 	mu          sync.RWMutex
 	FootballDataService
 
-	users       map[string]models.User
-	predictions map[string]models.Prediction
+	users         map[string]models.User
+	predictions   map[string]models.Prediction
+	testDataStore *TestDataStore
 }
 
 func NewFootballAPIService(apiKey string) *PredictballAPIService {
