@@ -1,4 +1,4 @@
-import { Component, Inject, inject } from '@angular/core';
+import { Component, Inject, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { DOCUMENT } from '@angular/common';
@@ -29,8 +29,8 @@ export class LoginPage {
   loginData = { username: '', password: '' };
   registerData = { displayName: '', username: '', password: '', confirmPassword: '' };
 
-  loginError: string | null = null;
-  registerError: string | null = null;
+  loginError = signal<string | null>(null);
+  registerError = signal<string | null>(null);
 
   private breakpointObserver = inject(BreakpointObserver);
   private userService = inject(UserService);
@@ -49,7 +49,7 @@ export class LoginPage {
   ) {}
 
   onLogin() {
-    this.loginError = null;
+    this.loginError.set(null);
     this.userService.authenticateUser(this.loginData as any).subscribe({
       next: (user) => {
         console.log('Logged in...', user);
@@ -61,30 +61,33 @@ export class LoginPage {
         const msg = err.status === 0
           ? 'Unable to connect to the authentication server. Please try again later.'
           : (err.error?.error || err.error?.message || 'Invalid username or password. Please try again.');
-        this.loginError = msg;
+        this.loginError.set(msg);
         this.snackBar.open(msg, 'Close', { duration: 5000 });
       }
     });
   }
 
   onRegister() {
-    this.registerError = null;
+    this.registerError.set(null);
 
-    if(this.registerData.username.length < 5 || this.registerData.username.length > 32) {
-      this.registerError = 'Username must be from 5 to 32 characters long';
-      this.snackBar.open(this.registerError, 'Close', { duration: 4000 });
+    if (this.registerData.username.length < 5 || this.registerData.username.length > 32) {
+      const msg = 'Username must be from 5 to 32 characters long';
+      this.registerError.set(msg);
+      this.snackBar.open(msg, 'Close', { duration: 4000 });
       return;
     }
 
     if (!/^[a-zA-Z0-9]+$/.test(this.registerData.username)) {
-      this.registerError = 'Username can only contain letters and numbers';
-      this.snackBar.open(this.registerError, 'Close', { duration: 4000 });
+      const msg = 'Username can only contain letters and numbers';
+      this.registerError.set(msg);
+      this.snackBar.open(msg, 'Close', { duration: 4000 });
       return;
     }
 
     if (this.registerData.password !== this.registerData.confirmPassword) {
-      this.registerError = 'Passwords do not match.';
-      this.snackBar.open(this.registerError, 'Close', { duration: 4000 });
+      const msg = 'Passwords do not match.';
+      this.registerError.set(msg);
+      this.snackBar.open(msg, 'Close', { duration: 4000 });
       return;
     }
 
@@ -101,7 +104,7 @@ export class LoginPage {
         const msg = err.status === 0
           ? 'Unable to connect to the authentication server. Please try again later.'
           : (err.error?.error || err.error?.message || 'Registration failed. Please try again.');
-        this.registerError = msg;
+        this.registerError.set(msg);
         this.snackBar.open(msg, 'Close', { duration: 5000 });
       }
     });
