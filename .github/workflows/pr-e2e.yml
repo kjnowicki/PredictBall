@@ -117,6 +117,7 @@ jobs:
       # Optional: omit or leave unset in repo secrets to fall back to config/env.ts defaults
       TEST_USERNAME: ${{ secrets.TEST_USERNAME }}
       TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
+      TEST_DATA_TOKEN: ${{ secrets.TEST_DATA_TOKEN }}
 
   report:
     name: Post PR Result
