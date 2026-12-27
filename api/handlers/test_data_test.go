@@ -927,3 +927,92 @@ func TestTestDataAPI_StandaloneRecalculatePowerupsAndProxyAlias(t *testing.T) {
 		t.Fatalf("expected 86 points (Triple Score 72 + Reversal 14), got %+v", gl.Users)
 	}
 }
+
+func TestTestDataAPI_ResetValidatesUserIDsAndScopesCleanup(t *testing.T) {
+	setupTestWorkspace(t)
+
+	svc := services.NewOfflineFootballAPIService()
+	svc.EnableTestDataStore()
+
+	const token = "reset-security-token"
+	h, err := NewAPIHandlerWithConfig(svc, TestDataAPIConfig{
+		Enabled: true,
+		AppEnv:  "test",
+		Token:   token,
+	})
+	if err != nil {
+		t.Fatalf("handler init: %v", err)
+	}
+	router := RegisterRoutes(http.NewServeMux(), h)
+
+	writeFile := func(relPath, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(relPath), 0755); err != nil {
+			t.Fatalf("mkdir %s: %v", relPath, err)
+		}
+		if err := os.WriteFile(relPath, []byte(content), 0644); err != nil {
+			t.Fatalf("write %s: %v", relPath, err)
+		}
+	}
+
+	user1Pred := filepath.Join("data", "users", "1", "competition", "2021", "predictions.json")
+	user1Powerups := filepath.Join("data", "users", "1", "competition", "2021", "powerups.json")
+	user2Pred := filepath.Join("data", "users", "2", "competition", "2021", "predictions.json")
+	writeFile(user1Pred, `[{"matchId":560701,"homeScore":1,"awayScore":0,"scorerId":0}]`)
+	writeFile(user1Powerups, `{"season":"2026","matchdays":[]}`)
+	writeFile(user2Pred, `[{"matchId":560701,"homeScore":2,"awayScore":1,"scorerId":0}]`)
+
+	// Reject path-traversal and malformed userIds with 400 Bad Request
+	invalidPayloads := []string{
+		`{"clearPredictions":true,"userIds":["../2"]}`,
+		`{"clearPredictions":true,"userIds":[".."]}`,
+		`{"clearPredictions":true,"userIds":["."]}`,
+		`{"clearPredictions":true,"userIds":["1/2"]}`,
+		`{"clearPredictions":true,"userIds":["1\\2"]}`,
+		`{"clearPredictions":true,"userIds":[""]}`,
+		`{"clearPredictions":true,"userIds":["   "]}`,
+	}
+	for _, payload := range invalidPayloads {
+		req := httptest.NewRequest(http.MethodPost, "/api/test/reset", strings.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Test-Token", token)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("payload %s: expected 400 Bad Request, got %d (%s)", payload, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Verify none of the files were removed by rejected requests
+	for _, p := range []string{user1Pred, user1Powerups, user2Pred} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("expected %s to remain intact after invalid reset requests: %v", p, err)
+		}
+	}
+
+	// Valid scoped reset for userIds:["1"] removes user 1 files while keeping user 2 intact
+	req := httptest.NewRequest(http.MethodPost, "/api/test/reset", strings.NewReader(`{
+		"clearPredictions": true,
+		"clearPowerups": true,
+		"userIds": ["1"],
+		"competitionCodes": ["PL"],
+		"recalculate": false
+	}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Test-Token", token)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("valid scoped reset failed (%d): %s", rec.Code, rec.Body.String())
+	}
+
+	if _, err := os.Stat(user1Pred); !os.IsNotExist(err) {
+		t.Fatalf("expected user 1 predictions.json to be deleted, err=%v", err)
+	}
+	if _, err := os.Stat(user1Powerups); !os.IsNotExist(err) {
+		t.Fatalf("expected user 1 powerups.json to be deleted, err=%v", err)
+	}
+	if _, err := os.Stat(user2Pred); err != nil {
+		t.Fatalf("expected user 2 predictions.json to remain intact, err=%v", err)
+	}
+}

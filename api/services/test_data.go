@@ -927,6 +927,18 @@ func (s *PredictballAPIService) ResetTestData(ctx context.Context, req TestReset
 		return nil, ErrTestDisabled
 	}
 
+	var targetUserIDs map[string]bool
+	if len(req.UserIDs) > 0 {
+		targetUserIDs = make(map[string]bool, len(req.UserIDs))
+		for _, rawUID := range req.UserIDs {
+			uid := strings.TrimSpace(rawUID)
+			if uid == "" || uid == "." || strings.Contains(uid, "..") || strings.Contains(uid, "/") || strings.Contains(uid, "\\") {
+				return nil, fmt.Errorf("%w: invalid userId %q", ErrTestInvalidInput, rawUID)
+			}
+			targetUserIDs[uid] = true
+		}
+	}
+
 	s.testDataStore.mu.Lock()
 	clearedMatches := len(s.testDataStore.matches)
 	clearedComps := len(s.testDataStore.compMatchdays)
@@ -961,12 +973,12 @@ func (s *PredictballAPIService) ResetTestData(ctx context.Context, req TestReset
 			for _, id := range req.MatchIDs {
 				targetMatchIDs[id] = true
 			}
-		} else if len(req.UserIDs) == 0 {
+		} else if len(targetUserIDs) == 0 {
 			// When no specific users or match IDs are given, scope cleanup to overridden match IDs
 			targetMatchIDs = overriddenMatchIDs
 		}
 
-		s.clearTestUserData(req.UserIDs, targetCompIDs, targetMatchIDs, req.ClearPredictions, req.ClearPowerups)
+		s.clearTestUserData(targetUserIDs, targetCompIDs, targetMatchIDs, req.ClearPredictions, req.ClearPowerups)
 	}
 
 	shouldRecalculate := true
@@ -990,31 +1002,25 @@ func (s *PredictballAPIService) ResetTestData(ctx context.Context, req TestReset
 	}, nil
 }
 
-func (s *PredictballAPIService) clearTestUserData(userIDs []string, targetCompIDs map[string]bool, targetMatchIDs map[int]bool, clearPredictions bool, clearPowerups bool) {
+func (s *PredictballAPIService) clearTestUserData(targetUserIDs map[string]bool, targetCompIDs map[string]bool, targetMatchIDs map[int]bool, clearPredictions bool, clearPowerups bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	usersRoot := filepath.Join("data", "users")
-	var targetUsers []string
-	if len(userIDs) > 0 {
-		for _, uid := range userIDs {
-			if clean := sanitizeSegment(uid); clean != "" {
-				targetUsers = append(targetUsers, clean)
-			}
-		}
-	} else {
-		entries, err := os.ReadDir(usersRoot)
-		if err != nil {
-			return
-		}
-		for _, e := range entries {
-			if e.IsDir() {
-				targetUsers = append(targetUsers, e.Name())
-			}
-		}
+	entries, err := os.ReadDir(usersRoot)
+	if err != nil {
+		return
 	}
 
-	for _, uid := range targetUsers {
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		uid := e.Name()
+		if len(targetUserIDs) > 0 && !targetUserIDs[uid] {
+			continue
+		}
+
 		compRoot := filepath.Join(usersRoot, uid, "competition")
 		compEntries, err := os.ReadDir(compRoot)
 		if err != nil {
