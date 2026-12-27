@@ -5,8 +5,7 @@ services:
       dockerfile: Dockerfile
     container_name: predictball-api-test
     restart: unless-stopped
-    ports:
-      - "8080:8080"
+    network_mode: host
     environment:
       OFFLINE_MOCK_MODE: "true"
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://test.predict-ball.eu,http://localhost:4200}
