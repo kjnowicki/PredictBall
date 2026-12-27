@@ -248,6 +248,9 @@ jobs:
       - name: Build and recreate test API container
         shell: bash
         env:
+          APP_ENV: test
+          ENABLE_TEST_DATA_API: ${{ vars.ENABLE_TEST_DATA_API || 'false' }}
+          TEST_DATA_TOKEN: ${{ secrets.TEST_DATA_TOKEN }}
           ALLOWED_ORIGINS: ${{ vars.TEST_ALLOWED_ORIGINS || 'https://test.predict-ball.eu,http://localhost:4200' }}
           SESSION_KEY: ${{ secrets.TEST_SESSION_KEY }}
           ADMIN_USERNAME: ${{ secrets.TEST_ADMIN_USERNAME }}

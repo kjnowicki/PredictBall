@@ -78,6 +78,15 @@ func (s *PredictballAPIService) fetchMatchCachedDynamic(ctx context.Context, mat
 }
 
 func (s *PredictballAPIService) GetMatchDetails(ctx context.Context, matchID string) (*models.MatchDetails, error) {
+	if s.testDataStore != nil {
+		if idNum, err := strconv.Atoi(matchID); err == nil {
+			if ov, ok := s.testDataStore.GetMatch(idNum); ok {
+				details := ov.MatchDetails
+				return &details, nil
+			}
+		}
+	}
+
 	apiMatch, err := s.fetchMatchCachedDynamic(ctx, matchID)
 	if err != nil {
 		if s.OfflineMode && (matchID == "1" || matchID == "2") {
@@ -141,6 +150,14 @@ func (s *PredictballAPIService) GetMatchDetails(ctx context.Context, matchID str
 }
 
 func (s *PredictballAPIService) GetMatch(ctx context.Context, compCode string, matchID string) (*models.Match, error) {
+	if s.testDataStore != nil {
+		if idNum, err := strconv.Atoi(matchID); err == nil {
+			if ov, ok := s.testDataStore.GetMatch(idNum); ok {
+				return &ov, nil
+			}
+		}
+	}
+
 	compID, err := s.ResolveCompetitionID(ctx, compCode)
 	if err != nil {
 		return nil, err
