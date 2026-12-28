@@ -10,11 +10,7 @@ import (
 	"time"
 )
 
-func (s *PredictballAPIService) GetMatchSchedule(ctx context.Context, compCode string, season ...string) ([]models.Match, error) {
-	if league := basketballLeagueFor(compCode); league != nil {
-		return s.getBasketballSchedule(ctx, league)
-	}
-
+func (s *PredictballAPIService) resolveScheduleKeys(ctx context.Context, compCode string, season ...string) (string, string, string) {
 	seasonStr := ""
 	if len(season) > 0 && season[0] != "" {
 		seasonStr = season[0]
@@ -46,16 +42,27 @@ func (s *PredictballAPIService) GetMatchSchedule(ctx context.Context, compCode s
 	safeCompID := filepath.Base(filepath.Clean(compIDStr))
 	safeCompCode := filepath.Base(filepath.Clean(compCodeStr))
 	safeSeason := filepath.Base(filepath.Clean(seasonStr))
+	return safeCompID, safeCompCode, safeSeason
+}
+
+func (s *PredictballAPIService) getBaselineMatchSchedule(ctx context.Context, compCode string, season ...string) ([]models.Match, error) {
+	safeCompID, safeCompCode, safeSeason := s.resolveScheduleKeys(ctx, compCode, season...)
 
 	cacheBaseName := filepath.Join("cache", "schedules", fmt.Sprintf("%s_%s", safeCompID, safeSeason))
 	var existingSchedule []models.Match
 	cacheExists := readCacheAny(s, cacheBaseName, &existingSchedule)
-	if !cacheExists && compCodeStr != compIDStr {
+	if !cacheExists && safeCompCode != safeCompID {
 		cacheBaseNameAlt := filepath.Join("cache", "schedules", fmt.Sprintf("%s_%s", safeCompCode, safeSeason))
 		cacheExists = readCacheAny(s, cacheBaseNameAlt, &existingSchedule)
 	}
 
-	apiData, err := s.FootballDataService.GetMatches(ctx, compCodeStr, map[string]string{"season": seasonStr})
+	// While test data overrides are active for this competition, serve cached baseline
+	// without polling external football-data APIs so background refreshes never interfere.
+	if cacheExists && s.testDataStore != nil && s.testDataStore.HasOverridesForCompetition(safeCompID, safeSeason) {
+		return existingSchedule, nil
+	}
+
+	apiData, err := s.FootballDataService.GetMatches(ctx, safeCompCode, map[string]string{"season": safeSeason})
 	if err != nil {
 		if cacheExists {
 			return existingSchedule, nil
@@ -128,6 +135,19 @@ func (s *PredictballAPIService) GetMatchSchedule(ctx context.Context, compCode s
 	writeCache(s, cacheBaseName, updatedSchedule, 24*time.Hour*365)
 
 	return updatedSchedule, nil
+}
+
+func (s *PredictballAPIService) GetMatchSchedule(ctx context.Context, compCode string, season ...string) ([]models.Match, error) {
+	if league := basketballLeagueFor(compCode); league != nil {
+		return s.getBasketballSchedule(ctx, league)
+	}
+
+	safeCompID, _, safeSeason := s.resolveScheduleKeys(ctx, compCode, season...)
+	baseline, err := s.getBaselineMatchSchedule(ctx, compCode, season...)
+	if err != nil {
+		return nil, err
+	}
+	return s.testDataStore.ApplyToSchedule(safeCompID, safeSeason, baseline), nil
 }
 
 func resolveSeasonString(comp *footballdata.Competition, seasonInput string) string {

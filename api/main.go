@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -18,30 +19,63 @@ func isTruthyEnv(key string) bool {
 	return val == "true" || val == "1" || val == "yes"
 }
 
+type serverStartupConfig struct {
+	OfflineMockMode bool
+	APIKey          string
+	TestDataConfig  handlers.TestDataAPIConfig
+}
+
+func loadServerStartupConfig() (serverStartupConfig, error) {
+	testCfg, err := handlers.LoadTestDataAPIConfigFromEnv()
+	if err != nil {
+		return serverStartupConfig{}, err
+	}
+
+	offlineMockMode := isTruthyEnv("OFFLINE_MOCK_MODE")
+	apiKey := os.Getenv("football_data_token")
+	if !offlineMockMode && apiKey == "" {
+		return serverStartupConfig{}, fmt.Errorf("football_data_token environment variable is not set (or set OFFLINE_MOCK_MODE=true)")
+	}
+
+	return serverStartupConfig{
+		OfflineMockMode: offlineMockMode,
+		APIKey:          apiKey,
+		TestDataConfig:  testCfg,
+	}, nil
+}
+
 func main() {
 	err := godotenv.Load()
 	if err != nil {
 		log.Println("Warning: No .env file found")
 	}
 
-	offlineMockMode := isTruthyEnv("OFFLINE_MOCK_MODE")
-	apiKey := os.Getenv("football_data_token")
-	if !offlineMockMode && apiKey == "" {
-		log.Fatal("football_data_token environment variable is not set (or set OFFLINE_MOCK_MODE=true)")
+	cfg, err := loadServerStartupConfig()
+	if err != nil {
+		log.Fatal(err)
 	}
 
 	var svc *services.PredictballAPIService
-	if offlineMockMode {
+	if cfg.OfflineMockMode {
 		log.Println("Running in OFFLINE_MOCK_MODE: external football-data API disabled; serving cached data with mock fallbacks")
 		svc = services.NewOfflineFootballAPIService()
 	} else {
-		svc = services.NewFootballAPIService(apiKey)
+		svc = services.NewFootballAPIService(cfg.APIKey)
 	}
+
+	if cfg.TestDataConfig.Enabled {
+		log.Printf("WARNING: Test Data API ENABLED (APP_ENV=%s). Registering /api/test/* and /test/* endpoints.", cfg.TestDataConfig.AppEnv)
+		svc.EnableTestDataStore()
+	}
+
 	mockSvc := services.NewTemplateService()
 
 	svc.StartPointsUpdater(context.Background())
 
-	handler := handlers.NewAPIHandler(svc)
+	handler, err := handlers.NewAPIHandlerWithConfig(svc, cfg.TestDataConfig)
+	if err != nil {
+		log.Fatalf("Invalid API handler configuration: %v", err)
+	}
 	mockHandler := handlers.NewAPIHandler(mockSvc)
 
 	mux := http.NewServeMux()

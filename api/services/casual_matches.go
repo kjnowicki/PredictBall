@@ -65,11 +65,17 @@ func (s *PredictballAPIService) GetCasualMatchIDs(ctx context.Context, competiti
 			if cmd.ByMatchday == nil {
 				cmd.ByMatchday = make(map[string][]int)
 			}
-			return cmd.CasualMatchIDs, cmd.ByMatchday, nil
+			ids, byMD := s.testDataStore.ApplyToCasualMatches(compID, seasonStr, cmd.CasualMatchIDs, cmd.ByMatchday)
+			return ids, byMD, nil
 		}
 	}
 
-	return s.GenerateCasualMatches(ctx, compID, seasonStr)
+	ids, byMD, err := s.GenerateCasualMatches(ctx, compID, seasonStr)
+	if err != nil {
+		return nil, nil, err
+	}
+	ids, byMD = s.testDataStore.ApplyToCasualMatches(compID, seasonStr, ids, byMD)
+	return ids, byMD, nil
 }
 
 func (s *PredictballAPIService) GenerateCasualMatches(ctx context.Context, competitionID string, season ...string) ([]int, map[string][]int, error) {
