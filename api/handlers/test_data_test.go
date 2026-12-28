@@ -151,8 +151,8 @@ func setupTestWorkspace(t *testing.T) {
 		{
 			UserID: 1,
 			Competitions: []models.UserCompetitionLeagues{
-				{CompetitionID: 2021, LeagueIDs: []int{0}},
-				{CompetitionID: 2014, LeagueIDs: []int{0}},
+				{CompetitionID: models.CompetitionIDRef("2021"), LeagueIDs: []int{0}},
+				{CompetitionID: models.CompetitionIDRef("2014"), LeagueIDs: []int{0}},
 			},
 		},
 	})
