@@ -105,7 +105,7 @@ func NewAPIHandlerWithConfig(svc services.APIService, testCfg TestDataAPIConfig)
 	}, nil
 }
 
-func sessionCookieSettings(r *http.Request) (bool, http.SameSite) {
+func sessionCookieSettings(r *http.Request) (bool, http.SameSite, bool) {
 	sameSite := http.SameSiteLaxMode
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("COOKIE_SAMESITE"))) {
 	case "none":
@@ -119,7 +119,16 @@ func sessionCookieSettings(r *http.Request) (bool, http.SameSite) {
 		strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") ||
 		r.TLS != nil
 
-	return secure, sameSite
+	partitioned := sameSite == http.SameSiteNoneMode
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("COOKIE_PARTITIONED"))) {
+	case "true", "1", "yes":
+		partitioned = true
+		secure = true
+	case "false", "0", "no":
+		partitioned = false
+	}
+
+	return secure, sameSite, partitioned
 }
 
 func (h *APIHandler) setSessionCookie(w http.ResponseWriter, r *http.Request, userID int) {
@@ -131,17 +140,33 @@ func (h *APIHandler) setSessionCookie(w http.ResponseWriter, r *http.Request, us
 		return
 	}
 
-	secure, sameSite := sessionCookieSettings(r)
+	secure, sameSite, partitioned := sessionCookieSettings(r)
 
 	http.SetCookie(w, &http.Cookie{
-		Name:     "session",
-		Value:    encrypted,
-		Path:     "/",
-		Expires:  expiration,
-		MaxAge:   86400,
-		HttpOnly: true,
-		Secure:   secure,
-		SameSite: sameSite,
+		Name:        "session",
+		Value:       encrypted,
+		Path:        "/",
+		Expires:     expiration,
+		MaxAge:      86400,
+		HttpOnly:    true,
+		Secure:      secure,
+		SameSite:    sameSite,
+		Partitioned: partitioned,
+	})
+}
+
+func (h *APIHandler) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
+	secure, sameSite, partitioned := sessionCookieSettings(r)
+
+	http.SetCookie(w, &http.Cookie{
+		Name:        "session",
+		Value:       "",
+		Path:        "/",
+		MaxAge:      -1,
+		HttpOnly:    true,
+		Secure:      secure,
+		SameSite:    sameSite,
+		Partitioned: partitioned,
 	})
 }
 
@@ -513,32 +538,13 @@ func (h *APIHandler) HandleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Clear session cookie
-	secure, sameSite := sessionCookieSettings(r)
-	http.SetCookie(w, &http.Cookie{
-		Name:     "session",
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   secure,
-		SameSite: sameSite,
-	})
+	h.clearSessionCookie(w, r)
 
 	WriteJSON(w, http.StatusOK, map[string]string{"message": "success"})
 }
 
 func (h *APIHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
-	secure, sameSite := sessionCookieSettings(r)
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     "session",
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   secure,
-		SameSite: sameSite,
-	})
+	h.clearSessionCookie(w, r)
 	WriteJSON(w, http.StatusOK, map[string]string{"message": "logged out"})
 }
 
