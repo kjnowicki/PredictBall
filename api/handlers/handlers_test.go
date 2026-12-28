@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"predictball_api/models"
@@ -143,24 +144,63 @@ func TestCorsMiddleware_AllowedOriginsEnv(t *testing.T) {
 }
 
 func TestSessionCookieSettings_CookieSameSiteEnv(t *testing.T) {
-	t.Run("defaults to SameSiteLax when COOKIE_SAMESITE is unset", func(t *testing.T) {
+	t.Run("defaults to SameSiteLax and unpartitioned when COOKIE_SAMESITE is unset", func(t *testing.T) {
 		t.Setenv("COOKIE_SAMESITE", "")
+		t.Setenv("COOKIE_PARTITIONED", "")
 		req := httptest.NewRequest(http.MethodPost, "/user/authenticate", nil)
 		req.Header.Set("Origin", "https://predict-ball.eu")
 
-		secure, sameSite := sessionCookieSettings(req)
-		if !secure || sameSite != http.SameSiteLaxMode {
-			t.Errorf("expected secure=true sameSite=Lax, got secure=%v sameSite=%v", secure, sameSite)
+		secure, sameSite, partitioned := sessionCookieSettings(req)
+		if !secure || sameSite != http.SameSiteLaxMode || partitioned {
+			t.Errorf("expected secure=true sameSite=Lax partitioned=false, got secure=%v sameSite=%v partitioned=%v", secure, sameSite, partitioned)
 		}
 	})
 
-	t.Run("uses SameSiteNone and forces Secure when COOKIE_SAMESITE=none", func(t *testing.T) {
+	t.Run("uses SameSiteNone, forces Secure, and sets Partitioned when COOKIE_SAMESITE=none", func(t *testing.T) {
 		t.Setenv("COOKIE_SAMESITE", "none")
+		t.Setenv("COOKIE_PARTITIONED", "")
 		req := httptest.NewRequest(http.MethodPost, "/user/authenticate", nil)
 
-		secure, sameSite := sessionCookieSettings(req)
-		if !secure || sameSite != http.SameSiteNoneMode {
-			t.Errorf("expected secure=true sameSite=None, got secure=%v sameSite=%v", secure, sameSite)
+		secure, sameSite, partitioned := sessionCookieSettings(req)
+		if !secure || sameSite != http.SameSiteNoneMode || !partitioned {
+			t.Errorf("expected secure=true sameSite=None partitioned=true, got secure=%v sameSite=%v partitioned=%v", secure, sameSite, partitioned)
+		}
+
+		h := &APIHandler{SessionEncryptor: NewSessionEncryptor()}
+		rec := httptest.NewRecorder()
+		h.setSessionCookie(rec, req, 42)
+		setCookie := rec.Header().Get("Set-Cookie")
+		for _, attr := range []string{"SameSite=None", "Secure", "Partitioned"} {
+			if !strings.Contains(setCookie, attr) {
+				t.Errorf("expected Set-Cookie header to contain %q, got %q", attr, setCookie)
+			}
+		}
+
+		logoutRec := httptest.NewRecorder()
+		h.HandleLogout(logoutRec, req)
+		logoutCookie := logoutRec.Header().Get("Set-Cookie")
+		for _, attr := range []string{"Max-Age=0", "SameSite=None", "Secure", "Partitioned"} {
+			if !strings.Contains(logoutCookie, attr) {
+				t.Errorf("expected logout Set-Cookie header to contain %q, got %q", attr, logoutCookie)
+			}
+		}
+	})
+
+	t.Run("allows overriding Partitioned via COOKIE_PARTITIONED", func(t *testing.T) {
+		t.Setenv("COOKIE_SAMESITE", "none")
+		t.Setenv("COOKIE_PARTITIONED", "false")
+		req := httptest.NewRequest(http.MethodPost, "/user/authenticate", nil)
+
+		secure, sameSite, partitioned := sessionCookieSettings(req)
+		if !secure || sameSite != http.SameSiteNoneMode || partitioned {
+			t.Errorf("expected secure=true sameSite=None partitioned=false, got secure=%v sameSite=%v partitioned=%v", secure, sameSite, partitioned)
+		}
+
+		t.Setenv("COOKIE_SAMESITE", "lax")
+		t.Setenv("COOKIE_PARTITIONED", "true")
+		secure, sameSite, partitioned = sessionCookieSettings(req)
+		if !secure || sameSite != http.SameSiteLaxMode || !partitioned {
+			t.Errorf("expected secure=true sameSite=Lax partitioned=true, got secure=%v sameSite=%v partitioned=%v", secure, sameSite, partitioned)
 		}
 	})
 }
