@@ -125,6 +125,14 @@ jobs:
     if: always() && needs.parse.result == 'success'
     runs-on: self-hosted
     steps:
+      - name: Download E2E summary
+        id: download_summary
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: e2e-summary
+          path: ${{ runner.temp }}/e2e-summary-${{ github.run_id }}
+
       - name: Update PR check status and comment E2E result
         uses: actions/github-script@v7
         env:
@@ -133,13 +141,64 @@ jobs:
           TEST_REF: ${{ needs.parse.outputs.test_ref }}
           HEAD_SHA: ${{ needs.parse.outputs.head_sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SUMMARY_DOWNLOAD_OUTCOME: ${{ steps.download_summary.outcome }}
+          SUMMARY_DIR: ${{ runner.temp }}/e2e-summary-${{ github.run_id }}
         with:
           script: |
+            const fs = require('fs');
+            const path = require('path');
+
             const result = process.env.E2E_RESULT;
             const testRef = process.env.TEST_REF;
             const icon = result === 'success' ? '✅' : result === 'cancelled' ? '⚠️' : '❌';
             const status = result === 'success' ? 'Passed' : result === 'cancelled' ? 'Cancelled' : 'Failed';
             const commitState = result === 'success' ? 'success' : result === 'cancelled' ? 'error' : 'failure';
+
+            const formatDuration = (ms) => {
+              if (!Number.isFinite(ms) || ms < 0) return '0ms';
+              if (ms < 1000) return `${Math.round(ms)}ms`;
+              const totalSeconds = ms / 1000;
+              if (totalSeconds < 60) return `${totalSeconds.toFixed(1)}s`;
+              const mins = Math.floor(totalSeconds / 60);
+              const secs = (totalSeconds % 60).toFixed(1);
+              return `${mins}m ${secs}s`;
+            };
+
+            const escapeHtml = (str) =>
+              String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+
+            const fenceBlock = (content, lang = 'text') => {
+              const cleaned = String(content || '').trim();
+              const maxTicks = Math.max(
+                3,
+                ...(cleaned.match(/`+/g) || []).map((m) => m.length + 1)
+              );
+              const fence = '`'.repeat(maxTicks);
+              return `${fence}${lang}\n${cleaned}\n${fence}`;
+            };
+
+            let summary = null;
+            const summaryFile = path.join(process.env.SUMMARY_DIR || '', 'e2e-summary.json');
+            if (process.env.SUMMARY_DOWNLOAD_OUTCOME === 'success' && fs.existsSync(summaryFile)) {
+              try {
+                summary = JSON.parse(fs.readFileSync(summaryFile, 'utf8'));
+              } catch (err) {
+                core.warning(`Failed to parse ${summaryFile}: ${err.message}`);
+              }
+            }
+
+            let statusDescription = `${status} on PredictBallTests@${testRef}`;
+            if (summary && summary.total > 0) {
+              const parts = [`${summary.passed}/${summary.total} passed`];
+              if (summary.failed > 0) parts.push(`${summary.failed} failed`);
+              if (summary.flaky > 0) parts.push(`${summary.flaky} flaky`);
+              if (summary.skipped > 0) parts.push(`${summary.skipped} skipped`);
+              parts.push(formatDuration(summary.durationMs));
+              statusDescription = `${status} (${parts.join(', ')}) on PredictBallTests@${testRef}`;
+            }
 
             await github.rest.repos.createCommitStatus({
               owner: context.repo.owner,
@@ -147,7 +206,7 @@ jobs:
               sha: process.env.HEAD_SHA,
               state: commitState,
               context: 'PR E2E Tests',
-              description: `${status} on PredictBallTests@${testRef}`.slice(0, 140),
+              description: statusDescription.slice(0, 140),
               target_url: process.env.RUN_URL,
             });
 
@@ -156,8 +215,59 @@ jobs:
               `- **Commit:** \`${process.env.HEAD_SHA.slice(0, 7)}\``,
               `- **Target:** \`${process.env.TARGET_URL}\``,
               `- **Test Ref:** \`kjnowicki/PredictBallTests@${testRef}\``,
-              `- **Run & Report:** [View workflow run & download \`playwright-report\`](${process.env.RUN_URL})`,
+              `- **Summary & Report:** [View workflow summary & download \`playwright-report\`](${process.env.RUN_URL})`,
             ];
+
+            if (summary && summary.total > 0) {
+              lines.push(
+                '',
+                '| Total | ✅ Passed | ❌ Failed | 🔄 Flaky | ⏭️ Skipped | ⏱️ Duration |',
+                '| ---: | ---: | ---: | ---: | ---: | ---: |',
+                `| ${summary.total} | ${summary.passed} | ${summary.failed} | ${summary.flaky} | ${summary.skipped} | ${formatDuration(summary.durationMs)} |`
+              );
+            }
+
+            if (summary?.globalErrors?.length > 0) {
+              lines.push('', '#### 🚨 Global Errors', '');
+              for (const errText of summary.globalErrors.slice(0, 5)) {
+                lines.push(fenceBlock(errText, 'text'), '');
+              }
+            }
+
+            if (summary?.failedTests?.length > 0) {
+              const maxShown = 15;
+              lines.push('', `#### ❌ Failed Tests (${summary.failedTests.length})`, '');
+              for (const t of summary.failedTests.slice(0, maxShown)) {
+                const loc = t.line ? `${t.file}:${t.line}` : t.file;
+                if (t.error) {
+                  lines.push(
+                    `<details><summary>❌ <strong>${escapeHtml(t.title)}</strong> (<code>${escapeHtml(loc)}</code>)</summary>`,
+                    '',
+                    fenceBlock(t.error, 'text'),
+                    '',
+                    '</details>'
+                  );
+                } else {
+                  lines.push(`- ❌ **${t.title}** (\`${loc}\`)`);
+                }
+              }
+              if (summary.failedTests.length > maxShown) {
+                lines.push(
+                  '',
+                  `… and ${summary.failedTests.length - maxShown} more. See the [workflow summary](${process.env.RUN_URL}) for the full list.`
+                );
+              }
+            }
+
+            if (summary?.flakyTests?.length > 0) {
+              lines.push('', `#### 🔄 Flaky Tests (${summary.flakyTests.length})`);
+              for (const t of summary.flakyTests.slice(0, 10)) {
+                const loc = t.line ? `${t.file}:${t.line}` : t.file;
+                lines.push(
+                  `- 🔄 **${t.title}** (\`${loc}\` · passed after ${t.retries} ${t.retries === 1 ? 'retry' : 'retries'})`
+                );
+              }
+            }
 
             if (result !== 'success' && testRef === 'main') {
               lines.push(
