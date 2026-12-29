@@ -89,12 +89,23 @@
       }
     </div>
 
-    <!-- Row 3: Home & Away goals prediction input -->
+    <!-- Row 3: Home & Away goals prediction input (football) or Winner selection (basketball) -->
+    @if (isBasketball) {
+    <div class="prediction-row" style="display: flex; justify-content: center; align-items: center; gap: 1rem; margin-bottom: 1rem;">
+      <button mat-stroked-button (click)="setWinner(match.homeTeamId)" [disabled]="isPredictionDisabled" [style.background]="selectedWinner === match.homeTeamId ? '#1976d2' : ''" [style.color]="selectedWinner === match.homeTeamId ? 'white' : ''" style="min-width: 120px;">
+        {{ homeTeam?.shortName || homeTeam?.name || 'Home' }} wins
+      </button>
+      <button mat-stroked-button (click)="setWinner(match.awayTeamId)" [disabled]="isPredictionDisabled" [style.background]="selectedWinner === match.awayTeamId ? '#1976d2' : ''" [style.color]="selectedWinner === match.awayTeamId ? 'white' : ''" style="min-width: 120px;">
+        {{ awayTeam?.shortName || awayTeam?.name || 'Away' }} wins
+      </button>
+    </div>
+    } @else {
     <div class="prediction-row" style="display: flex; justify-content: center; align-items: center; gap: 1rem; margin-bottom: 1rem;">
       <input type="number" min="0" max="99" style="width: 3.5rem; height: 3rem; text-align: center; font-size: 1.5rem; padding: 0; border: 1px solid #ccc; border-radius: 4px;" [(ngModel)]="homeGoalsPrediction" (ngModelChange)="onPredictionInput()" [disabled]="isPredictionDisabled">
       <strong style="font-size: 2rem; color: #555;">-</strong>
       <input type="number" min="0" max="99" style="width: 3.5rem; height: 3rem; text-align: center; font-size: 1.5rem; padding: 0; border: 1px solid #ccc; border-radius: 4px;" [(ngModel)]="awayGoalsPrediction" (ngModelChange)="onPredictionInput()" [disabled]="isPredictionDisabled">
     </div>
+    }
 
     <!-- Row 4: Scorer select input -->
     @if (!isBasketball) {

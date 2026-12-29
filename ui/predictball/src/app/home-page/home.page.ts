@@ -231,6 +231,12 @@ export class HomePage implements OnInit {
     return 'sports';
   }
 
+  iconColor(sport: string): string {
+    if (sport === 'basketball') return '#e65100'; // orange
+    if (sport === 'football') return '#1b5e20'; // dark green
+    return '#e65100';
+  }
+
   openJoinModal(templateRef: TemplateRef<any>) {
     this.dialogRef = this.dialog.open(templateRef, {
       width: '600px',

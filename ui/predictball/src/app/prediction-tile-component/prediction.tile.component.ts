@@ -61,8 +61,15 @@ export class PredictionTileComponent implements OnInit, OnChanges, OnDestroy {
   @Output() predictionChanged = new EventEmitter<any>();
   @Output() isModifying = new EventEmitter<boolean>();
 
+  selectedWinner: number | null = null;
+
   get isBasketball(): boolean {
     return this.match?.sport === 'basketball';
+  }
+
+  setWinner(winnerId: number) {
+    this.selectedWinner = winnerId;
+    this.emitPrediction();
   }
 
   private teamService = inject(TeamService);
@@ -137,11 +144,13 @@ export class PredictionTileComponent implements OnInit, OnChanges, OnDestroy {
           this.homeGoalsPrediction = this.prediction.homeScore;
           this.awayGoalsPrediction = this.prediction.awayScore;
           this.selectedScorer = this.prediction.scorerId === 0 ? null : this.prediction.scorerId;
+          this.selectedWinner = this.prediction.winner || null;
         }
       } else {
         this.homeGoalsPrediction = null;
         this.awayGoalsPrediction = null;
         this.selectedScorer = null;
+        this.selectedWinner = null;
       }
     }
     if (changes['availablePowerups'] && this.availablePowerups) {
@@ -377,6 +386,20 @@ export class PredictionTileComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   emitPrediction() {
+    if (this.isBasketball) {
+      if (this.selectedWinner !== null) {
+        this.hasUnsavedChanges = false;
+        this.predictionChanged.emit({
+          winner: this.selectedWinner,
+          homeScore: 0,
+          awayScore: 0,
+          scorerId: 0,
+          powerup: '',
+          doubleScorerId: 0
+        });
+      }
+      return;
+    }
     if (this.homeGoalsPrediction !== null && this.awayGoalsPrediction !== null) {
       this.hasUnsavedChanges = false;
       this.predictionChanged.emit({
