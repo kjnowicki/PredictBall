@@ -221,7 +221,7 @@ export class HomePage implements OnInit {
   }
 
   compRoute(sport: string, code: string | number): any[] {
-    if (sport === 'basketball') return ['/basketball'];
+    if (sport === 'basketball') return ['/basketball/competition', code];
     return ['/football/competition', code];
   }
 

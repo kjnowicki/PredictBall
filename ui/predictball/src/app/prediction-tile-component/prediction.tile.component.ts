@@ -61,6 +61,10 @@ export class PredictionTileComponent implements OnInit, OnChanges, OnDestroy {
   @Output() predictionChanged = new EventEmitter<any>();
   @Output() isModifying = new EventEmitter<boolean>();
 
+  get isBasketball(): boolean {
+    return this.match?.sport === 'basketball';
+  }
+
   private teamService = inject(TeamService);
   private cdr = inject(ChangeDetectorRef);
   private matchService = inject(MatchService);
