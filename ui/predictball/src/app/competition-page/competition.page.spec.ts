@@ -24,7 +24,10 @@ describe('CompetitionPage', () => {
           useValue: {
             paramMap: of(new Map([['id', 'PL']])),
             queryParamMap: of(new Map()),
-            snapshot: { queryParamMap: new Map([['matchday', '1']]) }
+            snapshot: { 
+              queryParamMap: new Map([['matchday', '1']]),
+              data: {}
+            }
           }
         }
       ]
