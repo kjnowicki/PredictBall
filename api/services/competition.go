@@ -74,6 +74,7 @@ func (s *PredictballAPIService) GetCompetitions(ctx context.Context) ([]football
 		for j := range apiData.Competitions[i].Seasons {
 			enrichSeason(&apiData.Competitions[i].Seasons[j], archivedSeasons)
 		}
+		s.testDataStore.ApplyToCompetition(&apiData.Competitions[i])
 	}
 	return apiData.Competitions, nil
 }
@@ -123,6 +124,7 @@ func (s *PredictballAPIService) GetCompetitionDetail(ctx context.Context, compCo
 	archivedSeasons := getArchivedSeasonIDs(compIDStr)
 
 	enrichSeason(&comp.CurrentSeason, archivedSeasons)
+	s.testDataStore.ApplyToCompetition(comp)
 
 	var filtered []footballdata.Season
 	for _, season := range comp.Seasons {

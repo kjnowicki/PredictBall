@@ -84,6 +84,7 @@ func (e *SessionEncryptor) Decrypt(ciphertextHex string) (string, error) {
 type APIHandler struct {
 	Service          services.APIService
 	SessionEncryptor *SessionEncryptor
+	TestDataConfig   TestDataAPIConfig
 }
 
 func NewAPIHandler(svc services.APIService) *APIHandler {
@@ -91,6 +92,43 @@ func NewAPIHandler(svc services.APIService) *APIHandler {
 		Service:          svc,
 		SessionEncryptor: NewSessionEncryptor(),
 	}
+}
+
+func NewAPIHandlerWithConfig(svc services.APIService, testCfg TestDataAPIConfig) (*APIHandler, error) {
+	if err := ValidateTestDataAPIConfig(testCfg); err != nil {
+		return nil, err
+	}
+	return &APIHandler{
+		Service:          svc,
+		SessionEncryptor: NewSessionEncryptor(),
+		TestDataConfig:   testCfg,
+	}, nil
+}
+
+func sessionCookieSettings(r *http.Request) (bool, http.SameSite, bool) {
+	sameSite := http.SameSiteLaxMode
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("COOKIE_SAMESITE"))) {
+	case "none":
+		sameSite = http.SameSiteNoneMode
+	case "strict":
+		sameSite = http.SameSiteStrictMode
+	}
+
+	secure := sameSite == http.SameSiteNoneMode ||
+		strings.HasPrefix(strings.ToLower(r.Header.Get("Origin")), "https://") ||
+		strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") ||
+		r.TLS != nil
+
+	partitioned := sameSite == http.SameSiteNoneMode
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("COOKIE_PARTITIONED"))) {
+	case "true", "1", "yes":
+		partitioned = true
+		secure = true
+	case "false", "0", "no":
+		partitioned = false
+	}
+
+	return secure, sameSite, partitioned
 }
 
 func (h *APIHandler) setSessionCookie(w http.ResponseWriter, r *http.Request, userID int) {
@@ -102,21 +140,33 @@ func (h *APIHandler) setSessionCookie(w http.ResponseWriter, r *http.Request, us
 		return
 	}
 
-	secure := false
-	origin := r.Header.Get("Origin")
-	if strings.HasPrefix(strings.ToLower(origin), "https://") {
-		secure = true
-	}
+	secure, sameSite, partitioned := sessionCookieSettings(r)
 
 	http.SetCookie(w, &http.Cookie{
-		Name:     "session",
-		Value:    encrypted,
-		Path:     "/",
-		Expires:  expiration,
-		MaxAge:   86400,
-		HttpOnly: true,
-		Secure:   secure,
-		SameSite: http.SameSiteLaxMode,
+		Name:        "session",
+		Value:       encrypted,
+		Path:        "/",
+		Expires:     expiration,
+		MaxAge:      86400,
+		HttpOnly:    true,
+		Secure:      secure,
+		SameSite:    sameSite,
+		Partitioned: partitioned,
+	})
+}
+
+func (h *APIHandler) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
+	secure, sameSite, partitioned := sessionCookieSettings(r)
+
+	http.SetCookie(w, &http.Cookie{
+		Name:        "session",
+		Value:       "",
+		Path:        "/",
+		MaxAge:      -1,
+		HttpOnly:    true,
+		Secure:      secure,
+		SameSite:    sameSite,
+		Partitioned: partitioned,
 	})
 }
 
@@ -181,6 +231,26 @@ func (h *APIHandler) AuthMiddleware(next http.Handler) http.Handler {
 		services.GlobalStatsTracker.RecordRequest(path)
 
 		sw := &statusResponseWriter{ResponseWriter: w, statusCode: http.StatusOK}
+
+		if h.TestDataConfig.Enabled && isTestDataPath(path) {
+			if !h.authorizeTestData(r) {
+				http.Error(sw, "Unauthorized: invalid or missing test token", http.StatusUnauthorized)
+				services.GlobalStatsTracker.RecordError(path, r.Method, "", "Unauthorized test data access", http.StatusUnauthorized)
+				return
+			}
+			next.ServeHTTP(sw, r)
+			return
+		}
+
+		// When wrapping a ServeMux and no route matches (including disabled test routes),
+		// delegate directly to the mux so unregistered routes return 404 Not Found.
+		if mux, ok := next.(*http.ServeMux); ok {
+			_, pattern := mux.Handler(r)
+			if pattern == "" {
+				next.ServeHTTP(sw, r)
+				return
+			}
+		}
 
 		if strings.HasPrefix(path, "/admin/") {
 			if path == "/admin/login" && r.Method == http.MethodPost {
@@ -437,40 +507,13 @@ func (h *APIHandler) HandleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Clear session cookie
-	secure := false
-	origin := r.Header.Get("Origin")
-	if strings.HasPrefix(strings.ToLower(origin), "https://") {
-		secure = true
-	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     "session",
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   secure,
-		SameSite: http.SameSiteLaxMode,
-	})
+	h.clearSessionCookie(w, r)
 
 	WriteJSON(w, http.StatusOK, map[string]string{"message": "success"})
 }
 
 func (h *APIHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
-	secure := false
-	origin := r.Header.Get("Origin")
-	if strings.HasPrefix(strings.ToLower(origin), "https://") {
-		secure = true
-	}
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     "session",
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   secure,
-		SameSite: http.SameSiteLaxMode,
-	})
+	h.clearSessionCookie(w, r)
 	WriteJSON(w, http.StatusOK, map[string]string{"message": "logged out"})
 }
 
@@ -974,7 +1017,7 @@ func corsMiddleware(next http.Handler) http.Handler {
 		}
 
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Accept, Origin, X-Requested-With, Accept-Encoding, X-CSRF-Token, X-Admin-Token")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Accept, Origin, X-Requested-With, Accept-Encoding, X-CSRF-Token, X-Admin-Token, X-Test-Token")
 		w.Header().Set("Access-Control-Allow-Credentials", "true")
 
 		// Handle preflight requests, which are sent by the browser before the actual request.
@@ -1126,6 +1169,10 @@ func RegisterRoutes(mux *http.ServeMux, h *APIHandler) http.Handler {
 	mux.HandleFunc("DELETE /admin/user/{id}", h.HandleAdminDeleteUser)
 	mux.HandleFunc("POST /admin/user/{id}/delete", h.HandleAdminDeleteUser)
 	mux.HandleFunc("PUT /admin/user/{id}/display-name", h.HandleAdminUpdateDisplayName)
+
+	if h.TestDataConfig.Enabled {
+		h.registerTestDataRoutes(mux)
+	}
 
 	return corsMiddleware(h.AuthMiddleware(mux))
 }

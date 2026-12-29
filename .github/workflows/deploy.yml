@@ -9,7 +9,7 @@ permissions:
 jobs:
   deploy-ui:
     name: Deploy UI (FTP)
-    runs-on: self-hosted
+    runs-on: [self-hosted, windows]
     defaults:
       run:
         working-directory: ui/predictball
@@ -104,7 +104,7 @@ jobs:
 
   deploy-backend:
     name: Deploy Backend (Hetzner SSH)
-    runs-on: self-hosted
+    runs-on: [self-hosted, windows]
     defaults:
       run:
         working-directory: api

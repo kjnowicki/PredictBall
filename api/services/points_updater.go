@@ -7,7 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"predictball_api/models"
+	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -136,18 +138,59 @@ func calculatePointsForPrediction(match models.Match, prediction models.Predicti
 	return points
 }
 
+func (s *PredictballAPIService) RecalculateScoring(ctx context.Context, competitionCodes ...string) ([]string, error) {
+	var filter map[string]bool
+	if len(competitionCodes) > 0 {
+		filter = make(map[string]bool, len(competitionCodes))
+		for _, code := range competitionCodes {
+			trimmed := strings.TrimSpace(code)
+			if trimmed == "" {
+				continue
+			}
+			if resolvedID, err := s.ResolveCompetitionID(ctx, trimmed); err == nil && resolvedID != "" {
+				filter[resolvedID] = true
+			} else {
+				filter[trimmed] = true
+			}
+		}
+	}
+
+	processedSet := make(map[string]bool)
+	for _, cid := range s.updateGlobalLeaguePointsFiltered(ctx, filter) {
+		processedSet[cid] = true
+	}
+	for _, cid := range s.updateGlobalCasualLeaguePointsFiltered(ctx, filter) {
+		processedSet[cid] = true
+	}
+
+	processed := make([]string, 0, len(processedSet))
+	for cid := range processedSet {
+		processed = append(processed, cid)
+	}
+	sort.Strings(processed)
+	return processed, nil
+}
+
 func (s *PredictballAPIService) updateGlobalLeaguePoints(ctx context.Context) {
+	s.updateGlobalLeaguePointsFiltered(ctx, nil)
+}
+
+func (s *PredictballAPIService) updateGlobalLeaguePointsFiltered(ctx context.Context, filter map[string]bool) []string {
 	competitionsDir := "data/competitions"
 	files, err := os.ReadDir(competitionsDir)
 	if err != nil {
-		return
+		return nil
 	}
 
+	var processed []string
 	for _, file := range files {
 		if !file.IsDir() {
 			continue
 		}
 		compID := file.Name()
+		if len(filter) > 0 && !filter[compID] {
+			continue
+		}
 		scoring, err := s.GetScoringSystemForSport(ctx, SportForCode(compID))
 		if err != nil {
 			log.Printf("skipping competition %s: %v", compID, err)
@@ -287,7 +330,9 @@ func (s *PredictballAPIService) updateGlobalLeaguePoints(ctx context.Context) {
 				s.mu.Unlock()
 			}
 		}
+		processed = append(processed, compID)
 	}
+	return processed
 }
 
 func getMatchdayKey(m models.Match) string {
@@ -311,17 +356,25 @@ func getMatchdayMultiplier(numMatches int, N int) int {
 }
 
 func (s *PredictballAPIService) updateGlobalCasualLeaguePoints(ctx context.Context) {
+	s.updateGlobalCasualLeaguePointsFiltered(ctx, nil)
+}
+
+func (s *PredictballAPIService) updateGlobalCasualLeaguePointsFiltered(ctx context.Context, filter map[string]bool) []string {
 	competitionsDir := "data/competitions"
 	files, err := os.ReadDir(competitionsDir)
 	if err != nil {
-		return
+		return nil
 	}
 
+	var processed []string
 	for _, file := range files {
 		if !file.IsDir() {
 			continue
 		}
 		compID := file.Name()
+		if len(filter) > 0 && !filter[compID] {
+			continue
+		}
 		scoring, err := s.GetScoringSystemForSport(ctx, SportForCode(compID))
 		if err != nil {
 			log.Printf("skipping competition %s: %v", compID, err)
@@ -406,7 +459,7 @@ func (s *PredictballAPIService) updateGlobalCasualLeaguePoints(ctx context.Conte
 						if dsmID, ok := mdMap["doubleScorerMatchId"].(float64); ok && dsmID != 0 {
 							powerupForMatch[int(dsmID)] = "doubleScorer"
 							if dsID, ok := mdMap["doubleScorerId"].(float64); ok {
-								doubleScorerForMatch[int(dsID)] = int(dsID)
+								doubleScorerForMatch[int(dsmID)] = int(dsID)
 							}
 						}
 						if tsmID, ok := mdMap["tripleScoreMatchId"].(float64); ok && tsmID != 0 {
@@ -472,6 +525,7 @@ func (s *PredictballAPIService) updateGlobalCasualLeaguePoints(ctx context.Conte
 				s.mu.Unlock()
 			}
 		}
+		processed = append(processed, compID)
 	}
+	return processed
 }
-
