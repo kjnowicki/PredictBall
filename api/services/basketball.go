@@ -322,6 +322,9 @@ func (s *PredictballAPIService) getBasketballScheduleWithTeams(ctx context.Conte
 		updatedSchedule = append(updatedSchedule, m)
 	}
 	sort.Slice(updatedSchedule, func(i, j int) bool {
+		if updatedSchedule[i].StartTime.Equal(updatedSchedule[j].StartTime) {
+			return updatedSchedule[i].ID < updatedSchedule[j].ID
+		}
 		return updatedSchedule[i].StartTime.Before(updatedSchedule[j].StartTime)
 	})
 

@@ -553,7 +553,11 @@ export class CompetitionPage implements OnInit, OnDestroy {
     return list.slice().sort((a, b) => {
       const aMotw = this.casualMatchIds.has(a.id) ? 1 : 0;
       const bMotw = this.casualMatchIds.has(b.id) ? 1 : 0;
-      return bMotw - aMotw;
+      if (aMotw !== bMotw) return bMotw - aMotw;
+      const aTime = new Date(a.startTime).getTime();
+      const bTime = new Date(b.startTime).getTime();
+      if (aTime !== bTime) return aTime - bTime;
+      return a.id - b.id;
     });
   }
 

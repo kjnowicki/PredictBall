@@ -91,12 +91,19 @@
 
     <!-- Row 3: Home & Away goals prediction input (football) or Winner selection (basketball) -->
     @if (isBasketball) {
-    <div class="prediction-row" style="display: flex; justify-content: center; align-items: center; gap: 1rem; margin-bottom: 1rem;">
-      <button mat-stroked-button (click)="setWinner(match.homeTeamId)" [disabled]="isPredictionDisabled" [style.background]="selectedWinner === match.homeTeamId ? '#1976d2' : ''" [style.color]="selectedWinner === match.homeTeamId ? 'white' : ''" style="min-width: 120px;">
-        {{ homeTeam?.shortName || homeTeam?.name || 'Home' }} wins
+    <div class="prediction-row" style="display: flex; justify-content: center; align-items: center; gap: 1.5rem; margin-bottom: 1rem;">
+      <button (click)="setWinner(match.homeTeamId)" [disabled]="isPredictionDisabled"
+        [style.background]="selectedWinner === match.homeTeamId ? '#1976d2' : '#e0e0e0'"
+        [style.color]="selectedWinner === match.homeTeamId ? 'white' : '#333'"
+        style="width: 56px; height: 56px; border-radius: 50%; border: 2px solid #1976d2; font-size: 0.75rem; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center;">
+        {{ (homeTeam?.shortName || homeTeam?.name || 'H').substring(0, 3).toUpperCase() }}
       </button>
-      <button mat-stroked-button (click)="setWinner(match.awayTeamId)" [disabled]="isPredictionDisabled" [style.background]="selectedWinner === match.awayTeamId ? '#1976d2' : ''" [style.color]="selectedWinner === match.awayTeamId ? 'white' : ''" style="min-width: 120px;">
-        {{ awayTeam?.shortName || awayTeam?.name || 'Away' }} wins
+      <span style="font-size: 1.2rem; color: #555; font-weight: bold;">vs</span>
+      <button (click)="setWinner(match.awayTeamId)" [disabled]="isPredictionDisabled"
+        [style.background]="selectedWinner === match.awayTeamId ? '#1976d2' : '#e0e0e0'"
+        [style.color]="selectedWinner === match.awayTeamId ? 'white' : '#333'"
+        style="width: 56px; height: 56px; border-radius: 50%; border: 2px solid #1976d2; font-size: 0.75rem; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center;">
+        {{ (awayTeam?.shortName || awayTeam?.name || 'A').substring(0, 3).toUpperCase() }}
       </button>
     </div>
     } @else {

@@ -233,8 +233,8 @@ export class HomePage implements OnInit {
 
   iconColor(sport: string): string {
     if (sport === 'basketball') return '#e65100'; // orange
-    if (sport === 'football') return '#1b5e20'; // dark green
-    return '#e65100';
+    if (sport === 'football') return '#212121'; // near-black
+    return '#212121';
   }
 
   openJoinModal(templateRef: TemplateRef<any>) {
