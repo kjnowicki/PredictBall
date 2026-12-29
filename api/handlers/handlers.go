@@ -266,7 +266,7 @@ func (h *APIHandler) AuthMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		if (path == "/user/authenticate" && r.Method == http.MethodPost) || (path == "/user" && r.Method == http.MethodPut) {
+		if (path == "/user/authenticate" && r.Method == http.MethodPost) || (path == "/user" && r.Method == http.MethodPut) || (path == "/sports" && r.Method == http.MethodGet) {
 			next.ServeHTTP(sw, r)
 			return
 		}
