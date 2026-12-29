@@ -5,13 +5,34 @@ import (
 	"os"
 	"predictball_api/models"
 	"strings"
+	"sync"
+	"time"
 )
 
 const competitionCatalogFile = "data/competitions.json"
 
+var (
+	catalogCache     []models.CompetitionEntry
+	catalogCacheTime time.Time
+	catalogMu        sync.RWMutex
+)
+
 // readCompetitionCatalog returns the unified competition catalog. A missing
 // or unreadable file means no competitions are registered.
+// Uses an in-memory cache invalidated by file mtime to avoid repeated disk I/O.
 func readCompetitionCatalog() []models.CompetitionEntry {
+	info, err := os.Stat(competitionCatalogFile)
+	if err != nil {
+		return nil
+	}
+
+	catalogMu.RLock()
+	if catalogCache != nil && info.ModTime().Equal(catalogCacheTime) {
+		defer catalogMu.RUnlock()
+		return catalogCache
+	}
+	catalogMu.RUnlock()
+
 	data, err := os.ReadFile(competitionCatalogFile)
 	if err != nil {
 		return nil
@@ -20,6 +41,11 @@ func readCompetitionCatalog() []models.CompetitionEntry {
 	if err := json.Unmarshal(data, &entries); err != nil {
 		return nil
 	}
+
+	catalogMu.Lock()
+	catalogCache = entries
+	catalogCacheTime = info.ModTime()
+	catalogMu.Unlock()
 	return entries
 }
 
@@ -31,7 +57,15 @@ func writeCompetitionCatalog(entries []models.CompetitionEntry) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(competitionCatalogFile, data, 0644)
+	if err := os.WriteFile(competitionCatalogFile, data, 0644); err != nil {
+		return err
+	}
+	// Invalidate cache so next read picks up the new data
+	catalogMu.Lock()
+	catalogCache = nil
+	catalogCacheTime = time.Time{}
+	catalogMu.Unlock()
+	return nil
 }
 
 // catalogEntryFor finds a catalog entry by ID or Code, case-insensitively.

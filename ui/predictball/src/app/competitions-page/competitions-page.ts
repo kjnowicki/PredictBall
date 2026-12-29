@@ -67,6 +67,7 @@ export class CompetitionsPage implements OnInit, OnDestroy {
   futureDaysToShow = 3;
   loading = true;
   scoringSystem: any = null;
+  basketballScoringSystem: any = null;
 
   currentTime: Date = new Date();
   timeZoneString: string = '';
@@ -119,7 +120,14 @@ export class CompetitionsPage implements OnInit, OnDestroy {
       next: sys => {
         this.scoringSystem = sys;
       },
-      error: err => console.error('Error fetching scoring system:', err)
+      error: err => console.error('Error fetching football scoring system:', err)
+    });
+
+    this.scoringSystemService.getScoringSystem('basketball').subscribe({
+      next: sys => {
+        this.basketballScoringSystem = sys;
+      },
+      error: err => console.error('Error fetching basketball scoring system:', err)
     });
 
     this.loadJoinedCalendar();
@@ -381,7 +389,7 @@ export class CompetitionsPage implements OnInit, OnDestroy {
   }
 
   get winnerPoints(): number {
-    return this.scoringSystem?.winnerPoints ?? this.scoringSystem?.result ?? 0;
+    return this.basketballScoringSystem?.winnerPoints ?? this.basketballScoringSystem?.result ?? 0;
   }
 
   isFinishedGame(game: BasketballGame): boolean {
