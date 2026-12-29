@@ -21,6 +21,13 @@ func (s *PredictballAPIService) fetchMatchCachedDynamic(ctx context.Context, mat
 	h.Write([]byte(queryParams.Encode()))
 	cacheBaseName := filepath.Join("cache", endpoint, fmt.Sprintf("%x", h.Sum32()))
 
+	if s.OfflineMode {
+		if readCacheAny(s, cacheBaseName, &apiMatch) {
+			return &apiMatch, nil
+		}
+		return nil, fmt.Errorf("cache miss for %s in offline mock mode", endpoint)
+	}
+
 	// Consider if fetchCached already returned something valid
 	if readCache(s, cacheBaseName, &apiMatch) {
 		isStale := apiMatch.Status == "FINISHED" &&
@@ -73,6 +80,9 @@ func (s *PredictballAPIService) fetchMatchCachedDynamic(ctx context.Context, mat
 func (s *PredictballAPIService) GetMatchDetails(ctx context.Context, matchID string) (*models.MatchDetails, error) {
 	apiMatch, err := s.fetchMatchCachedDynamic(ctx, matchID)
 	if err != nil {
+		if s.OfflineMode && (matchID == "1" || matchID == "2") {
+			return NewTemplateService().GetMatchDetails(ctx, matchID)
+		}
 		return &models.MatchDetails{
 			Duration: "SCHEDULED",
 			Scorers:  []models.Player{},

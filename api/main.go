@@ -7,10 +7,16 @@ import (
 	"os"
 	"predictball_api/handlers"
 	"predictball_api/services"
+	"strings"
 	_ "time/tzdata"
 
 	"github.com/joho/godotenv"
 )
+
+func isTruthyEnv(key string) bool {
+	val := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+	return val == "true" || val == "1" || val == "yes"
+}
 
 func main() {
 	err := godotenv.Load()
@@ -18,12 +24,19 @@ func main() {
 		log.Println("Warning: No .env file found")
 	}
 
+	offlineMockMode := isTruthyEnv("OFFLINE_MOCK_MODE")
 	apiKey := os.Getenv("football_data_token")
-	if apiKey == "" {
-		log.Fatal("football_data_token environment variable is not set")
+	if !offlineMockMode && apiKey == "" {
+		log.Fatal("football_data_token environment variable is not set (or set OFFLINE_MOCK_MODE=true)")
 	}
 
-	svc := services.NewFootballAPIService(apiKey)
+	var svc *services.PredictballAPIService
+	if offlineMockMode {
+		log.Println("Running in OFFLINE_MOCK_MODE: external football-data API disabled; serving cached data with mock fallbacks")
+		svc = services.NewOfflineFootballAPIService()
+	} else {
+		svc = services.NewFootballAPIService(apiKey)
+	}
 	mockSvc := services.NewTemplateService()
 
 	svc.StartPointsUpdater(context.Background())

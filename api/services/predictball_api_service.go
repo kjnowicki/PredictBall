@@ -14,10 +14,11 @@ import (
 )
 
 type PredictballAPIService struct {
-	APIKey     string
-	BaseURL    string
-	HTTPClient *http.Client
-	mu         sync.RWMutex
+	APIKey      string
+	BaseURL     string
+	HTTPClient  *http.Client
+	OfflineMode bool
+	mu          sync.RWMutex
 	FootballDataService
 
 	users       map[string]models.User
@@ -33,6 +34,12 @@ func NewFootballAPIService(apiKey string) *PredictballAPIService {
 		predictions: make(map[string]models.Prediction),
 	}
 	svc.FootballDataService.apiClient = svc
+	return svc
+}
+
+func NewOfflineFootballAPIService() *PredictballAPIService {
+	svc := NewFootballAPIService("")
+	svc.OfflineMode = true
 	return svc
 }
 
@@ -113,6 +120,9 @@ func writeCache(s *PredictballAPIService, baseName string, data any, duration ti
 }
 
 func (s *PredictballAPIService) fetchAPI(ctx context.Context, path string, query url.Values, target any) error {
+	if s.OfflineMode {
+		return fmt.Errorf("external football-data API is disabled in offline mock mode")
+	}
 	reqURL := fmt.Sprintf("%s/%s", s.BaseURL, path)
 	if len(query) > 0 {
 		reqURL = fmt.Sprintf("%s?%s", reqURL, query.Encode())

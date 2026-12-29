@@ -25,6 +25,7 @@ go.work.sum
 .env
 environment.ts
 environment.development.ts
+environment.test.ts
 
 #data files
 api/cache/

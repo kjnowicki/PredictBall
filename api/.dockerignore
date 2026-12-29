@@ -1,0 +1,6 @@
+cache/
+data/
+.env
+*.exe
+backend-linux
+__debug_bin*
