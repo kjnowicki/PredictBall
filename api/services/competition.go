@@ -102,6 +102,7 @@ func (s *PredictballAPIService) GetCompetition(ctx context.Context, code string)
 			ID:   compID,
 			Name: entry.Name,
 			Code: compCode,
+			Type: "LEAGUE",
 			CurrentSeason: footballdata.Season{
 				ID:              1,
 				StartDate:       "2026-08-01",

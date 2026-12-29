@@ -24,6 +24,8 @@ export const routes: Routes = [
   { path: 'home', canActivate: [authGuard], loadComponent: () => import('./home-page/home.page').then(m => m.HomePage) },
   { path: 'login', loadComponent: () => import('./login-page/login.page').then(m => m.LoginPage) },
   { path: 'basketball', canActivate: [authGuard], loadComponent: () => import('./basketball-page/basketball.page').then(m => m.BasketballPage) },
+  { path: 'basketball/competition/:id', canActivate: [authGuard], data: { sport: 'basketball' }, loadComponent: () => import('./competition-page/competition.page').then(m => m.CompetitionPage) },
+  { path: 'basketball/competition/:compId/league/:id', canActivate: [authGuard], data: { sport: 'basketball' }, loadComponent: () => import('./league-page/league-page').then(m => m.LeaguePage) },
   { path: 'basketball/:compId/league/:id', canActivate: [authGuard], data: { sport: 'basketball' }, loadComponent: () => import('./league-page/league-page').then(m => m.LeaguePage) },
   { path: 'football/competition/:id', canActivate: [authGuard], loadComponent: () => import('./competition-page/competition.page').then(m => m.CompetitionPage) },
   { path: 'football/competition/:compId/league/:id', canActivate: [authGuard], loadComponent: () => import('./league-page/league-page').then(m => m.LeaguePage) },

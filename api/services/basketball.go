@@ -204,6 +204,8 @@ func espnEventToMatch(e basketball.Event) (models.Match, bool) {
 	match := models.Match{
 		Sport:     models.SportBasketball,
 		StartTime: startTime,
+		Matchday:  startTime.In(basketballET()).Day(), // Use day of month as matchday
+		Stage:     "REGULAR_SEASON",
 	}
 	idNum, err := strconv.Atoi(e.ID)
 	if err != nil {

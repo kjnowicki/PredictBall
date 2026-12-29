@@ -482,10 +482,10 @@ func TestESPNEventToMatch_StatusAndScores(t *testing.T) {
 		if m.MatchDetails.LiveHomeScore != 110 || m.MatchDetails.LiveAwayScore != 102 {
 			t.Errorf("live scores = %d-%d, want 110-102", m.MatchDetails.LiveHomeScore, m.MatchDetails.LiveAwayScore)
 		}
-		// Basketball matches carry no matchday/stage; the points updater must
-		// route them through the fallback path.
-		if m.Matchday != 0 || m.Stage != "" {
-			t.Errorf("basketball match should have Matchday=0 Stage=\"\", got %d %q", m.Matchday, m.Stage)
+		// Basketball matches now carry matchday/stage to match the football
+		// data model (seasons, matchdays). Matchday is the day of month (ET).
+		if m.Matchday == 0 || m.Stage != "REGULAR_SEASON" {
+			t.Errorf("basketball match should have Matchday>0 Stage=\"REGULAR_SEASON\", got %d %q", m.Matchday, m.Stage)
 		}
 	}
 }

@@ -53,6 +53,7 @@ interface PublicLeague {
 })
 export class CompetitionPage implements OnInit, OnDestroy {
   competitionCode: string | null = null;
+  sport: string = 'football';
   competitionName: string = '';
   competition: Competition | null = null;
   matches: Match[] = [];
@@ -175,7 +176,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
     
     if (matchesToEnrich.length > 0) {
       const requests = matchesToEnrich.map(m => 
-        this.matchService.getMatch('football', this.competitionCode!, m.id.toString()).pipe(catchError(() => of(null)))
+        this.matchService.getMatch(this.sport, this.competitionCode!, m.id.toString()).pipe(catchError(() => of(null)))
       );
       
       forkJoin(requests).subscribe({
@@ -204,6 +205,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.sport = this.route.snapshot.data['sport'] || 'football';
     const offset = -new Date().getTimezoneOffset();
     const sign = offset >= 0 ? '+' : '-';
     const absOffset = Math.abs(offset);
@@ -241,7 +243,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
       });
     }
 
-    this.scoringSystemService.getScoringSystem('football').subscribe({
+    this.scoringSystemService.getScoringSystem(this.sport).subscribe({
       next: sys => {
         this.scoringSystem = sys;
         this.cdr.detectChanges();
@@ -343,7 +345,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
       });
     }
 
-    this.matchService.getMatchSchedule('football', this.competitionCode, this.selectedSeason).subscribe({
+    this.matchService.getMatchSchedule(this.sport, this.competitionCode, this.selectedSeason).subscribe({
       next: (matches) => {
         this.matches = Array.isArray(matches) ? matches : [];
 
@@ -533,7 +535,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
           this.newLeagueIsCasual = false;
           this.loadLeagues();
           this.cdr.detectChanges();
-          this.router.navigate(['/football/competition', this.competitionCode, 'league', newLeague.id]).catch(err => console.error('Navigation error:', err));
+          this.router.navigate([`/${this.sport}/competition`, this.competitionCode, 'league', newLeague.id]).catch(err => console.error('Navigation error:', err));
         },
         error: () => {
           this.isCreatingLeague = false;
