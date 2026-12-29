@@ -230,8 +230,8 @@ export class CompetitionsPage implements OnInit, OnDestroy {
       });
 
       forkJoin({
-        football: compRequests,
-        basketball: basketballRequests
+        football: compRequests.length > 0 ? forkJoin(compRequests) : of([]),
+        basketball: basketballRequests.length > 0 ? forkJoin(basketballRequests) : of([])
       }).subscribe(({ football, basketball }) => {
         const allTiles: JoinedMatchTile[] = [];
 
