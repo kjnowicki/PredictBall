@@ -58,16 +58,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
   competition: Competition | null = null;
   matches: Match[] = [];
   predictions: Record<number, any> = {};
-  private _selectedMatchday: any = 1;
-  get selectedMatchday(): any {
-    return this._selectedMatchday;
-  }
-  set selectedMatchday(val: any) {
-    if (this._selectedMatchday !== val) {
-      this._selectedMatchday = val;
-      this.modifyingCount = 0;
-    }
-  }
+  selectedMatchday: any = 1;
   matchdaySteps: (number | string)[] = [];
   powerupsData: any = null;
   currentMatchdayPowerups: any = { matchdayNumber: 1, doubleScorerMatchId: 0, doubleScorerId: 0, tripleScoreMatchId: 0, reversalMatchId: 0 };
@@ -272,6 +263,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
       if (matchdayParam) {
         const mdNum = parseInt(matchdayParam, 10);
         this.selectedMatchday = isNaN(mdNum) ? matchdayParam : mdNum;
+        this.modifyingCount = 0;
         this.updateCurrentMatchdayPowerups();
       }
 
@@ -395,6 +387,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
             this.selectedMatchday = unfinishedGroup || lastStep || this.matchdaySteps[0] || 1;
           }
         }
+        this.modifyingCount = 0;
 
         this.extractTeams();
         this.enrichMatches();
@@ -505,7 +498,6 @@ export class CompetitionPage implements OnInit, OnDestroy {
       const pref = this.userPreferences[compIdStr] ?? (this.competitionCode ? this.userPreferences[this.competitionCode] : undefined);
       if (pref !== undefined) {
         this.showOnlyMatchOfTheWeek = !!pref;
-        this.cdr.detectChanges();
       }
     }
   }
@@ -706,6 +698,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
     const idx = this.matchdaySteps.indexOf(this.selectedMatchday);
     if (idx > 0) {
       this.selectedMatchday = this.matchdaySteps[idx - 1];
+      this.modifyingCount = 0;
       this.updateCurrentMatchdayPowerups();
       this.enrichMatches();
       this.router.navigate([], {
@@ -720,6 +713,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
     const idx = this.matchdaySteps.indexOf(this.selectedMatchday);
     if (idx !== -1 && idx < this.matchdaySteps.length - 1) {
       this.selectedMatchday = this.matchdaySteps[idx + 1];
+      this.modifyingCount = 0;
       this.updateCurrentMatchdayPowerups();
       this.enrichMatches();
       this.router.navigate([], {
