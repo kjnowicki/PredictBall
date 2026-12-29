@@ -36,6 +36,7 @@ export interface MatchDetails {
 
 export interface Match {
   id: number;
+  sport?: string;
   matchday: number;
   stage?: string;
   homeTeamId: number;

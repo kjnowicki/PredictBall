@@ -571,7 +571,10 @@ export class CompetitionPage implements OnInit, OnDestroy {
     if (teamIds.size > 0) {
       const requests = Array.from(teamIds).map(id => this.teamService.getTeamDetails(id).pipe(catchError(() => of(null))));
       forkJoin(requests).subscribe(teams => {
-        this.teams = teams.filter(t => t !== null).sort((a: any, b: any) => a.name.localeCompare(b.name));
+        this.teams = teams.filter(t => t !== null).sort((a: any, b: any) => {
+          // Natural sort: "Team 2" < "Team 10" (numerical, not alphabetical)
+          return a.name.localeCompare(b.name, undefined, { numeric: true });
+        });
         this.cdr.detectChanges();
       });
     }
