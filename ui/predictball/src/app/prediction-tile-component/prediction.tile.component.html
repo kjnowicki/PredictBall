@@ -97,6 +97,7 @@
     </div>
 
     <!-- Row 4: Scorer select input -->
+    @if (!isBasketball) {
     <div class="prediction-row">
       <mat-form-field appearance="outline" style="width: 100%; cursor: pointer;" (click)="openTeamSelect('scorer')">
         <mat-label>Scorer</mat-label>
@@ -106,6 +107,7 @@
         }
       </mat-form-field>
     </div>
+    }
 
     <!-- Row 5: 3 toggle icons -->
     <div class="prediction-row" style="display: flex; justify-content: center; gap: 1.5rem; margin-bottom: 1rem;">
