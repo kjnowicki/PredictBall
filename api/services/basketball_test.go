@@ -254,6 +254,7 @@ func TestGetBasketballGames_TeamMetadataFromSingleFetch(t *testing.T) {
 			espnFixtureEvent("pre", "42", gameTime.Format(time.RFC3339), "14", "13", "0", "0"),
 		))
 	})
+	registerNBATestLeague(t, svc)
 
 	resp, err := svc.GetBasketballGames(context.Background(), "NBA")
 	if err != nil {

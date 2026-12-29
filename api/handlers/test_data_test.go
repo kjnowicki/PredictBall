@@ -151,12 +151,12 @@ func setupTestWorkspace(t *testing.T) {
 		{
 			UserID: 1,
 			Competitions: []models.UserCompetitionLeagues{
-				{CompetitionID: 2021, LeagueIDs: []int{0}},
-				{CompetitionID: 2014, LeagueIDs: []int{0}},
+				{CompetitionID: "2021", LeagueIDs: []int{0}},
+				{CompetitionID: "2014", LeagueIDs: []int{0}},
 			},
 		},
 	})
-	writeJSONFile("data/scoringSystem.json", map[string]int{
+	writeJSONFile("data/scoring/football.json", map[string]int{
 		"scorer":      10,
 		"goalDif":     2,
 		"teamGoals":   2,
