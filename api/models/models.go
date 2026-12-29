@@ -58,14 +58,16 @@ type StatsSummary struct {
 }
 
 type Match struct {
-	ID           int         `json:"id"`
-	Sport        string      `json:"sport"`
-	Matchday     int         `json:"matchday"`
-	Stage        string      `json:"stage,omitempty"`
-	HomeTeamID   int         `json:"homeTeamId"`
-	AwayTeamID   int         `json:"awayTeamId"`
-	StartTime    time.Time   `json:"startTime"`
-	Status       MatchStatus `json:"status"`
+	ID             int         `json:"id"`
+	Sport          string      `json:"sport"`
+	Matchday       int         `json:"matchday"`
+	Stage          string      `json:"stage,omitempty"`
+	HomeTeamID     int         `json:"homeTeamId"`
+	AwayTeamID     int         `json:"awayTeamId"`
+	HomeTeamLogo   string      `json:"homeTeamLogo,omitempty"`
+	AwayTeamLogo   string      `json:"awayTeamLogo,omitempty"`
+	StartTime      time.Time   `json:"startTime"`
+	Status         MatchStatus `json:"status"`
 	MatchDetails `json:"matchDetails"`
 }
 

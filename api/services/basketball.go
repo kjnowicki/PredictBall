@@ -228,10 +228,12 @@ func espnEventToMatch(e basketball.Event) (models.Match, bool) {
 			score, _ := strconv.Atoi(c.Score)
 			if c.HomeAway == "home" {
 				match.HomeTeamID = teamID
+				match.HomeTeamLogo = c.Team.Logo
 				match.MatchDetails.HomeScore = score
 				match.MatchDetails.LiveHomeScore = score
 			} else if c.HomeAway == "away" {
 				match.AwayTeamID = teamID
+				match.AwayTeamLogo = c.Team.Logo
 				match.MatchDetails.AwayScore = score
 				match.MatchDetails.LiveAwayScore = score
 			}
