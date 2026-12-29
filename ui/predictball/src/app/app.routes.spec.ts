@@ -42,12 +42,17 @@ describe('app.routes', () => {
       expect(league.canActivate).toContain(authGuard);
     });
 
-    it('keeps /basketball and adds basketball leagues under the subspace', () => {
-      const page = find('basketball');
-      const league = find('basketball/:compId/league/:id');
-      expect(page).withContext('basketball').toBeTruthy();
-      expect(league).withContext('basketball/:compId/league/:id').toBeTruthy();
+    it('keeps /basketball redirect and adds basketball competition routes under the subspace', () => {
+      const redirect = find('basketball');
+      const competition = find('basketball/competition/:id');
+      const league = find('basketball/competition/:compId/league/:id');
+      expect(redirect).withContext('basketball redirect').toBeTruthy();
+      expect(redirect.redirectTo).toBe('home');
+      expect(competition).withContext('basketball/competition/:id').toBeTruthy();
+      expect(league).withContext('basketball/competition/:compId/league/:id').toBeTruthy();
+      expect(competition.canActivate).toContain(authGuard);
       expect(league.canActivate).toContain(authGuard);
+      expect(competition.data?.sport).withContext('basketball competition route sport').toBe('basketball');
       expect(league.data?.sport).withContext('basketball league route sport').toBe('basketball');
     });
 
@@ -84,7 +89,7 @@ describe('app.routes', () => {
         ...redirects,
         { path: 'football/competition/:id', component: FootballStubComponent },
         { path: 'football/competition/:compId/league/:id', component: LeagueStubComponent },
-        { path: 'basketball/:compId/league/:id', component: LeagueStubComponent },
+        { path: 'basketball/competition/:compId/league/:id', component: LeagueStubComponent },
         ...catchAll,
       ];
 
@@ -115,8 +120,8 @@ describe('app.routes', () => {
     });
 
     it('matches basketball league URLs under the basketball subspace', async () => {
-      const component = await harness.navigateByUrl('/basketball/nba/league/5', LeagueStubComponent);
-      expect(router.url).toBe('/basketball/nba/league/5');
+      const component = await harness.navigateByUrl('/basketball/competition/nba/league/5', LeagueStubComponent);
+      expect(router.url).toBe('/basketball/competition/nba/league/5');
       expect(component.compId).toBe('nba');
       expect(component.id).toBe('5');
     });

@@ -14,6 +14,7 @@ import { of } from 'rxjs';
 import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { UserService } from '../services/user.service';
 import { AdminService, SportInfo } from '../services/admin.service';
+import { environment } from '../../environments/environment';
 import { SportPreferenceService } from '../services/sport-preference.service';
 
 @Component({
@@ -104,8 +105,9 @@ export class TopNavigation implements OnInit {
   }
 
   private clearCookiesAndRedirect() {
-    this.document.cookie = 'isAuthenticated=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
-    this.document.cookie = 'userId=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
+    const secure = environment.production ? '; secure' : '';
+    this.document.cookie = `isAuthenticated=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax${secure}`;
+    this.document.cookie = `userId=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax${secure}`;
     this.router.navigate(['/login']);
   }
 

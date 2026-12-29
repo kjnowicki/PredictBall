@@ -9,6 +9,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatIconModule } from '@angular/material/icon';
 import { UserService } from '../services/user.service';
+import { environment } from '../../environments/environment';
 
 @Component({
   selector: 'app-profile.page',
@@ -91,8 +92,9 @@ export class ProfilePage implements OnInit {
       this.userService.deleteUser(this.userId, this.deleteData.confirmPassword).subscribe({
         next: () => {
           alert('Account deleted successfully');
-          this.document.cookie = 'userId=; path=/; max-age=0;';
-          this.document.cookie = 'isAuthenticated=; path=/; max-age=0;';
+          const secure = environment.production ? '; secure' : '';
+          this.document.cookie = `userId=; path=/; max-age=0;${secure}`;
+          this.document.cookie = `isAuthenticated=; path=/; max-age=0;${secure}`;
           this.router.navigate(['/login']);
         },
         error: (err) => alert('Failed to delete account: ' + (err.error || err.message))
