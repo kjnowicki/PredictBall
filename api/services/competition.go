@@ -81,13 +81,34 @@ func (s *PredictballAPIService) GetCompetitions(ctx context.Context) ([]football
 
 func (s *PredictballAPIService) GetCompetition(ctx context.Context, code string) (*footballdata.Competition, error) {
 	comps, err := s.GetCompetitions(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, c := range comps {
-		if c.Code == code || fmt.Sprint(c.ID) == code {
-			return &c, nil
+	if err == nil {
+		for _, c := range comps {
+			if c.Code == code || fmt.Sprint(c.ID) == code {
+				return &c, nil
+			}
 		}
+	}
+	// Fallback: check the catalog for sport-abstraction registered competitions
+	if entry := catalogEntryFor(code); entry != nil {
+		compID := 0
+		if n, err := strconv.Atoi(entry.ID); err == nil {
+			compID = n
+		}
+		compCode := entry.Code
+		if compCode == "" {
+			compCode = entry.ID
+		}
+		return &footballdata.Competition{
+			ID:   compID,
+			Name: entry.Name,
+			Code: compCode,
+			CurrentSeason: footballdata.Season{
+				ID:              1,
+				StartDate:       "2026-08-01",
+				EndDate:         "2027-05-31",
+				CurrentMatchday: 10,
+			},
+		}, nil
 	}
 	return nil, fmt.Errorf("competition not found")
 }
