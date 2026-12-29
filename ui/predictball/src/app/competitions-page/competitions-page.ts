@@ -135,11 +135,12 @@ export class CompetitionsPage implements OnInit, OnDestroy {
     if (!this.userId) return;
 
     forkJoin({
-      userLeagues: this.userService.getYourLeagues(this.userId),
+      userLeagues: this.userService.getYourLeagues(this.userId).pipe(catchError(() => of(null))),
       user: this.userService.getUser(this.userId).pipe(catchError(() => of(null))),
       footballEntries: this.competitionService.getSportCompetitions('football').pipe(catchError(() => of([] as CompetitionEntry[]))),
       basketballComps: this.basketballService.getCompetitions().pipe(catchError(() => of([] as BasketballCompetition[])))
-    }).subscribe(({ userLeagues, user, footballEntries, basketballComps }) => {
+    }).subscribe({
+      next: ({ userLeagues, user, footballEntries, basketballComps }) => {
       const userPrefs = user?.leagueViewPreferences || {};
       const myCompIds = new Set((userLeagues?.competitions || []).map(c => c.competitionId.toString()));
       if (myCompIds.size === 0) {
@@ -296,6 +297,12 @@ export class CompetitionsPage implements OnInit, OnDestroy {
         this.loading = false;
         this.cdr.detectChanges();
       });
+      },
+      error: (err) => {
+        console.error('Error loading calendar:', err);
+        this.loading = false;
+        this.cdr.detectChanges();
+      }
     });
   }
 
