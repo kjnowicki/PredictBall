@@ -41,6 +41,19 @@ func calculatePointsForPrediction(match models.Match, prediction models.Predicti
 	predHome := prediction.HomeScore
 	predAway := prediction.AwayScore
 
+	if prediction.Winner != 0 {
+		actualWinner := 0
+		if actualHome > actualAway {
+			actualWinner = match.HomeTeamID
+		} else if actualAway > actualHome {
+			actualWinner = match.AwayTeamID
+		}
+		if actualWinner != 0 && prediction.Winner == actualWinner {
+			return scoring.WinnerPoints
+		}
+		return 0
+	}
+
 	if activePowerup == "reversal" && actualHome != actualAway {
 		actualDiff := actualHome - actualAway
 		predDiff := predHome - predAway
@@ -163,12 +176,6 @@ func (s *PredictballAPIService) updateGlobalLeaguePoints(ctx context.Context) {
 }
 
 func (s *PredictballAPIService) updateGlobalLeaguePointsFiltered(ctx context.Context, filter map[string]bool) []string {
-	scoring, err := s.GetScoringSystem(ctx)
-	if err != nil {
-		log.Println("Error reading scoring system:", err)
-		return nil
-	}
-
 	competitionsDir := "data/competitions"
 	files, err := os.ReadDir(competitionsDir)
 	if err != nil {
@@ -182,6 +189,11 @@ func (s *PredictballAPIService) updateGlobalLeaguePointsFiltered(ctx context.Con
 		}
 		compID := file.Name()
 		if len(filter) > 0 && !filter[compID] {
+			continue
+		}
+		scoring, err := s.GetScoringSystemForSport(ctx, SportForCode(compID))
+		if err != nil {
+			log.Printf("skipping competition %s: %v", compID, err)
 			continue
 		}
 		leaguePath := filepath.Join(competitionsDir, compID, "leagues", "0.json")
@@ -348,12 +360,6 @@ func (s *PredictballAPIService) updateGlobalCasualLeaguePoints(ctx context.Conte
 }
 
 func (s *PredictballAPIService) updateGlobalCasualLeaguePointsFiltered(ctx context.Context, filter map[string]bool) []string {
-	scoring, err := s.GetScoringSystem(ctx)
-	if err != nil {
-		log.Println("Error reading scoring system:", err)
-		return nil
-	}
-
 	competitionsDir := "data/competitions"
 	files, err := os.ReadDir(competitionsDir)
 	if err != nil {
@@ -367,6 +373,11 @@ func (s *PredictballAPIService) updateGlobalCasualLeaguePointsFiltered(ctx conte
 		}
 		compID := file.Name()
 		if len(filter) > 0 && !filter[compID] {
+			continue
+		}
+		scoring, err := s.GetScoringSystemForSport(ctx, SportForCode(compID))
+		if err != nil {
+			log.Printf("skipping competition %s: %v", compID, err)
 			continue
 		}
 		leaguePath := filepath.Join(competitionsDir, compID, "leagues", "C.json")
@@ -518,4 +529,3 @@ func (s *PredictballAPIService) updateGlobalCasualLeaguePointsFiltered(ctx conte
 	}
 	return processed
 }
-

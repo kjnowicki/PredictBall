@@ -61,6 +61,11 @@ export class LeaguePage implements OnInit {
   private cdr = inject(ChangeDetectorRef);
   private document = inject(DOCUMENT);
 
+  get competitionLink(): (string | null)[] {
+    const sport = this.route.snapshot.data?.['sport'];
+    return sport === 'basketball' ? ['/basketball'] : ['/football/competition', this.competitionId];
+  }
+
   getSeasonValue(season: Season): string {
     if (season.startDate && season.startDate.length >= 4) {
       return season.startDate.substring(0, 4);

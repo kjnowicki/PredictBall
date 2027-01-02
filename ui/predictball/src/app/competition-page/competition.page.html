@@ -85,6 +85,7 @@
               </span>
             </div>
 
+            @if (sport === 'football') {
             <div style="text-align: center; margin-bottom: 2rem; color: #555;">
               <p style="margin-bottom: 0.5rem;"><strong>Powerups available per matchday:</strong></p>
               <div style="display: flex; justify-content: center; gap: 2rem; flex-wrap: wrap; padding: 0 1rem;">
@@ -102,6 +103,7 @@
                 <span><strong>Warning:</strong> {{ hiddenMatchPowerups.join(', ') }} {{ hiddenMatchPowerups.length === 1 ? 'powerup is' : 'powerups are' }} active on a match not shown in this Matches of the Week view.</span>
               </div>
             </div>
+            }
             <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.5rem;">
               @for (match of filteredMatches; track match.id) {
               <app-prediction-tile style="display: block;" [match]="match" [prediction]="predictions[match.id]"
@@ -127,7 +129,7 @@
                 <ng-container matColumnDef="name">
                   <th mat-header-cell *matHeaderCellDef>League Name</th>
                   <td mat-cell *matCellDef="let league">
-                    <a class="league-link" [routerLink]="['/competition', competitionCode, 'league', league.id]" [queryParams]="{ season: selectedSeason }">
+                    <a class="league-link" [routerLink]="['/' + sport + '/competition', competitionCode, 'league', league.id]" [queryParams]="{ season: selectedSeason }">
                       {{ league.name }}
                       <span *ngIf="league.isCasual" class="casual-badge">Casual</span>
                     </a>
@@ -159,7 +161,7 @@
                 <ng-container matColumnDef="name">
                   <th mat-header-cell *matHeaderCellDef>League Name</th>
                   <td mat-cell *matCellDef="let league">
-                    <a class="league-link" [routerLink]="['/competition', competitionCode, 'league', league.id]" [queryParams]="{ season: selectedSeason }">
+                    <a class="league-link" [routerLink]="['/' + sport + '/competition', competitionCode, 'league', league.id]" [queryParams]="{ season: selectedSeason }">
                       {{ league.name }}
                       <span *ngIf="league.isCasual" class="casual-badge">Casual</span>
                     </a>

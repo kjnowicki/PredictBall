@@ -13,7 +13,20 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDividerModule } from '@angular/material/divider';
-import { AdminService, AdminCompetition, StatsSummary, AdminUserDetail, EndpointStat } from '../services/admin.service';
+import { AdminService, AdminCompetition, SportInfo, StatsSummary, AdminUserDetail, EndpointStat } from '../services/admin.service';
+import { CompetitionEntry } from '../models/competition-entry';
+
+// A competition queued in the add modal. Football entries come from the
+// Football-Data picker (numeric id); other sports are registered manually
+// with a competition code as id.
+export interface StagedCompetition {
+  id: string;
+  name: string;
+  sport: string;
+  slug?: string;
+  emblem?: string;
+  areaName?: string;
+}
 
 @Component({
   selector: 'app-adminpan',
@@ -53,7 +66,7 @@ export class AdminpanComponent implements OnInit {
   activeTab: 'competitions' | 'stats' | 'users' = 'competitions';
 
   // Competitions State
-  supportedCompetitions: AdminCompetition[] = [];
+  supportedCompetitions: CompetitionEntry[] = [];
   availableCompetitions: AdminCompetition[] = [];
   isLoadingCompetitions = false;
   showAddModal = false;
@@ -152,6 +165,7 @@ export class AdminpanComponent implements OnInit {
   loadAllInitialData(): void {
     this.loadSupportedCompetitions();
     this.loadAvailableCompetitions();
+    this.loadSports();
     this.loadStats();
     this.loadUsers();
   }
@@ -197,11 +211,11 @@ export class AdminpanComponent implements OnInit {
   casualActionErrors: Record<string, string> = {};
   casualActionLoading: Record<string, boolean> = {};
 
-  getCompKey(comp: AdminCompetition): string {
+  getCompKey(comp: CompetitionEntry): string {
     return (comp.code || comp.id).toString();
   }
 
-  onGenerateCasualMatches(comp: AdminCompetition): void {
+  onGenerateCasualMatches(comp: CompetitionEntry): void {
     const key = this.getCompKey(comp);
     this.casualActionMessages[key] = '';
     this.casualActionErrors[key] = '';
@@ -228,7 +242,7 @@ export class AdminpanComponent implements OnInit {
     });
   }
 
-  onInitCasualLeague(comp: AdminCompetition): void {
+  onInitCasualLeague(comp: CompetitionEntry): void {
     const key = this.getCompKey(comp);
     this.casualActionMessages[key] = '';
     this.casualActionErrors[key] = '';
@@ -254,11 +268,33 @@ export class AdminpanComponent implements OnInit {
     });
   }
 
+  // Sports available for registration (GET /sports)
+  sports: SportInfo[] = [];
+  addModalSport = 'football';
+
+  // Manual registration form for non-football sports (e.g. basketball)
+  basketballCompId = '';
+  basketballCompName = '';
+  basketballCompSlug = '';
+  basketballStagedError = '';
+
   // Temporary Staging Queue for New Competitions
-  stagedCompetitions: AdminCompetition[] = [];
+  stagedCompetitions: StagedCompetition[] = [];
   selectedCompToAdd: AdminCompetition | null = null;
   isSubmittingStaged = false;
   submitStagedError = '';
+
+  loadSports(): void {
+    this.adminService.getSports().subscribe({
+      next: (data) => {
+        this.sports = data || [];
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.cdr.markForCheck();
+      }
+    });
+  }
 
   loadAvailableCompetitions(): void {
     this.adminService.getAvailableCompetitions().subscribe({
@@ -278,6 +314,11 @@ export class AdminpanComponent implements OnInit {
     this.stagedCompetitions = [];
     this.selectedCompToAdd = null;
     this.submitStagedError = '';
+    this.addModalSport = 'football';
+    this.basketballCompId = '';
+    this.basketballCompName = '';
+    this.basketballCompSlug = '';
+    this.basketballStagedError = '';
     if (this.availableCompetitions.length === 0) {
       this.loadAvailableCompetitions();
     }
@@ -289,40 +330,77 @@ export class AdminpanComponent implements OnInit {
     this.stagedCompetitions = [];
     this.selectedCompToAdd = null;
     this.submitStagedError = '';
+    this.basketballStagedError = '';
     this.cdr.markForCheck();
   }
 
   isCompSupported(comp: AdminCompetition): boolean {
-    return this.supportedCompetitions.some(c => c.id === comp.id || c.code === comp.code);
+    return this.supportedCompetitions.some(c => String(c.id) === String(comp.id) || (!!c.code && c.code === comp.code));
   }
 
   unsupportedAvailableCompetitions(): AdminCompetition[] {
-    return this.availableCompetitions.filter(c => 
-      !this.isCompSupported(c) && 
-      !this.stagedCompetitions.some(staged => staged.id === c.id)
+    return this.availableCompetitions.filter(c =>
+      !this.isCompSupported(c) &&
+      !this.stagedCompetitions.some(staged => staged.sport === 'football' && staged.id === String(c.id))
     );
   }
 
   stageSelectedCompetition(): void {
     if (!this.selectedCompToAdd) return;
-    const alreadyStaged = this.stagedCompetitions.some(c => c.id === this.selectedCompToAdd!.id);
+    const comp = this.selectedCompToAdd;
+    const alreadyStaged = this.stagedCompetitions.some(c => c.sport === 'football' && c.id === String(comp.id));
     if (!alreadyStaged) {
-      this.stagedCompetitions.push(this.selectedCompToAdd);
+      this.stagedCompetitions.push({
+        id: String(comp.id),
+        name: comp.name,
+        sport: 'football',
+        emblem: comp.emblem,
+        areaName: comp.area ? comp.area.name : undefined
+      });
     }
     this.selectedCompToAdd = null;
     this.cdr.markForCheck();
   }
 
   stageCompetition(comp: AdminCompetition): void {
-    const alreadyStaged = this.stagedCompetitions.some(c => c.id === comp.id);
+    const alreadyStaged = this.stagedCompetitions.some(c => c.sport === 'football' && c.id === String(comp.id));
     if (!alreadyStaged) {
-      this.stagedCompetitions.push(comp);
+      this.stagedCompetitions.push({
+        id: String(comp.id),
+        name: comp.name,
+        sport: 'football',
+        emblem: comp.emblem,
+        areaName: comp.area ? comp.area.name : undefined
+      });
     }
     this.cdr.markForCheck();
   }
 
-  removeFromStaging(comp: AdminCompetition): void {
-    this.stagedCompetitions = this.stagedCompetitions.filter(c => c.id !== comp.id);
+  stageBasketballCompetition(): void {
+    const id = this.basketballCompId.trim();
+    if (!id) {
+      this.basketballStagedError = 'Competition code is required.';
+      this.cdr.markForCheck();
+      return;
+    }
+    this.basketballStagedError = '';
+    const alreadyStaged = this.stagedCompetitions.some(c => c.sport === this.addModalSport && c.id === id);
+    if (!alreadyStaged) {
+      this.stagedCompetitions.push({
+        id,
+        name: this.basketballCompName.trim() || id,
+        sport: this.addModalSport,
+        slug: this.basketballCompSlug.trim() || id.toLowerCase()
+      });
+    }
+    this.basketballCompId = '';
+    this.basketballCompName = '';
+    this.basketballCompSlug = '';
+    this.cdr.markForCheck();
+  }
+
+  removeFromStaging(item: StagedCompetition): void {
+    this.stagedCompetitions = this.stagedCompetitions.filter(c => !(c.id === item.id && c.sport === item.sport));
     this.cdr.markForCheck();
   }
 
@@ -337,7 +415,7 @@ export class AdminpanComponent implements OnInit {
     let hasError = false;
 
     this.stagedCompetitions.forEach(comp => {
-      this.adminService.addCompetition(comp.id).subscribe({
+      this.adminService.addCompetition(comp.id, { sport: comp.sport, name: comp.name, slug: comp.slug }).subscribe({
         next: () => {
           completedCount++;
           if (completedCount === total && !hasError) {
@@ -362,9 +440,10 @@ export class AdminpanComponent implements OnInit {
     });
   }
 
-  viewCompetitionDetail(comp: AdminCompetition): void {
+  viewCompetitionDetail(comp: CompetitionEntry): void {
     this.compDetailLoading = true;
-    this.selectedCompForDetail = comp; // Show immediately on first click
+    // Show a minimal placeholder immediately; the detail fetch replaces it.
+    this.selectedCompForDetail = { id: Number(comp.id), name: comp.name, code: comp.code || String(comp.id) };
     this.cdr.markForCheck();
 
     this.adminService.getCompetitionDetail(comp.id).subscribe({
@@ -385,7 +464,7 @@ export class AdminpanComponent implements OnInit {
     this.cdr.markForCheck();
   }
 
-  openRetireModal(comp: AdminCompetition, season?: any): void {
+  openRetireModal(comp: CompetitionEntry | AdminCompetition, season?: any): void {
     this.retireCompId = String(comp.id);
     this.retireCompName = comp.name;
     let year = '';
@@ -394,13 +473,6 @@ export class AdminpanComponent implements OnInit {
         year = season.startDate.substring(0, 4);
       } else if (typeof season === 'string' || typeof season === 'number') {
         year = String(season);
-      }
-    }
-    if (!year) {
-      if (comp.currentSeason?.startDate) {
-        year = comp.currentSeason.startDate.substring(0, 4);
-      } else if (comp.currentSeason?.id) {
-        year = String(comp.currentSeason.id);
       }
     }
     this.retireSeasonId = year;
@@ -444,7 +516,7 @@ export class AdminpanComponent implements OnInit {
     });
   }
 
-  openDeleteCompModal(comp: AdminCompetition): void {
+  openDeleteCompModal(comp: CompetitionEntry): void {
     this.deleteCompId = String(comp.id);
     this.deleteCompName = comp.name;
     this.deleteCompError = '';

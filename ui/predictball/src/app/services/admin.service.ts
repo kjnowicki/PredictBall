@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiService } from './api.service';
-import { Observable, tap } from 'rxjs';
+import { Observable, forkJoin, map, of, switchMap, tap } from 'rxjs';
+import { CompetitionEntry } from '../models/competition-entry';
 
 export interface AdminCompetition {
   id: number;
@@ -34,6 +35,11 @@ export interface AdminCompetition {
     code: string;
     flag?: string;
   };
+}
+
+export interface SportInfo {
+  code: string;
+  name: string;
 }
 
 export interface EndpointStat {
@@ -122,16 +128,28 @@ export class AdminService {
   }
 
   // Competitions View API
-  getSupportedCompetitions(): Observable<AdminCompetition[]> {
-    return this.api.get<AdminCompetition[]>('competitions');
+  getSupportedCompetitions(): Observable<CompetitionEntry[]> {
+    return this.getSports().pipe(
+      switchMap(sports =>
+        // forkJoin([]) completes without emitting, so short-circuit the empty case.
+        sports.length === 0
+          ? of([] as CompetitionEntry[])
+          : forkJoin(sports.map(sport => this.api.get<CompetitionEntry[]>(`sport/${sport.code}/competitions`)))
+      ),
+      map(entriesBySport => entriesBySport.flat())
+    );
   }
 
   getAvailableCompetitions(): Observable<AdminCompetition[]> {
     return this.api.get<AdminCompetition[]>('admin/available-competitions');
   }
 
-  addCompetition(id: string | number): Observable<AdminCompetition> {
-    return this.api.post<AdminCompetition>('admin/competition/add', { id: String(id) });
+  getSports(): Observable<SportInfo[]> {
+    return this.api.get<SportInfo[]>('sports');
+  }
+
+  addCompetition(id: string | number, opts?: { sport?: string; name?: string; slug?: string }): Observable<any> {
+    return this.api.post<any>('admin/competition/add', { id: String(id), ...opts });
   }
 
   getCompetitionDetail(compId: string | number): Observable<AdminCompetition> {

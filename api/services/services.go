@@ -36,6 +36,7 @@ type APIService interface {
 	PutPowerups(ctx context.Context, userID string, compID string, data models.PowerupsData) (*models.PowerupsData, error)
 
 	GetScoringSystem(ctx context.Context) (*models.ScoringSystem, error)
+	GetScoringSystemForSport(ctx context.Context, sport string) (*models.ScoringSystem, error)
 	GetTeam(ctx context.Context, teamID int) (*footballdata.Team, error)
 	GetTeamDetails(ctx context.Context, teamID int, params map[string]string) (*footballdata.Team, error)
 
@@ -49,6 +50,10 @@ type APIService interface {
 	AdminUpdateDisplayName(ctx context.Context, userID string, displayName string) error
 
 	GetStats(ctx context.Context) models.StatsSummary
+
+	GetCompetitionsForSport(ctx context.Context, sport string) ([]models.CompetitionEntry, error)
+	AddBasketballCompetition(ctx context.Context, compID, name, espnSlug string) error
+	GetBasketballGames(ctx context.Context, compID string) (*BasketballGamesResponse, error)
 
 	GetCasualMatchIDs(ctx context.Context, competitionID string, season ...string) ([]int, map[string][]int, error)
 	GenerateCasualMatches(ctx context.Context, competitionID string, season ...string) ([]int, map[string][]int, error)

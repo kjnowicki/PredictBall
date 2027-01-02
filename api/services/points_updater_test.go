@@ -269,3 +269,95 @@ func TestRegularTimeHelpers(t *testing.T) {
 		}
 	})
 }
+
+func TestCalculatePoints_WinnerPredictions(t *testing.T) {
+	scoring := &models.ScoringSystem{
+		WinnerPoints: 5,
+		Result:       3,
+		ScoreExact:   5,
+	}
+
+	finishedMatch := models.Match{
+		ID:          401772891,
+		HomeTeamID:  14,
+		AwayTeamID:  13,
+		Status:      models.StatusFinished,
+		MatchDetails: models.MatchDetails{
+			HomeScore: 110,
+			AwayScore: 102,
+		},
+	}
+
+	tests := []struct {
+		name       string
+		match      models.Match
+		prediction models.Prediction
+		want       int
+	}{
+		{
+			name:       "correct home winner scores winner points",
+			match:      finishedMatch,
+			prediction: models.Prediction{MatchID: 401772891, Winner: 14},
+			want:       5,
+		},
+		{
+			name: "correct away winner scores winner points",
+			match: models.Match{
+				ID:          401772892,
+				HomeTeamID:  14,
+				AwayTeamID:  13,
+				Status:      models.StatusFinished,
+				MatchDetails: models.MatchDetails{
+					HomeScore: 102,
+					AwayScore: 110,
+				},
+			},
+			prediction: models.Prediction{MatchID: 401772892, Winner: 13},
+			want:       5,
+		},
+		{
+			name:       "wrong winner scores zero",
+			match:      finishedMatch,
+			prediction: models.Prediction{MatchID: 401772891, Winner: 13},
+			want:       0,
+		},
+		{
+			name: "tied game scores zero even with a pick",
+			match: models.Match{
+				ID:           2,
+				HomeTeamID:   14,
+				AwayTeamID:   13,
+				Status:       models.StatusFinished,
+				MatchDetails: models.MatchDetails{HomeScore: 105, AwayScore: 105},
+			},
+			prediction: models.Prediction{MatchID: 2, Winner: 14},
+			want:       0,
+		},
+		{
+			name:       "unfinished match scores zero",
+			match:      func() models.Match { m := finishedMatch; m.Status = models.StatusLive; return m }(),
+			prediction: models.Prediction{MatchID: 401772891, Winner: 14},
+			want:       0,
+		},
+		{
+			name: "winner prediction ignores score-prediction points",
+			match: finishedMatch,
+			prediction: models.Prediction{
+				MatchID:   401772891,
+				Winner:    14,
+				HomeScore: 110,
+				AwayScore: 102,
+			},
+			want: 5,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := calculatePointsForPrediction(tc.match, tc.prediction, "", 0, scoring)
+			if got != tc.want {
+				t.Errorf("points = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}

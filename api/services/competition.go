@@ -81,18 +81,43 @@ func (s *PredictballAPIService) GetCompetitions(ctx context.Context) ([]football
 
 func (s *PredictballAPIService) GetCompetition(ctx context.Context, code string) (*footballdata.Competition, error) {
 	comps, err := s.GetCompetitions(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, c := range comps {
-		if c.Code == code || fmt.Sprint(c.ID) == code {
-			return &c, nil
+	if err == nil {
+		for _, c := range comps {
+			if c.Code == code || fmt.Sprint(c.ID) == code {
+				return &c, nil
+			}
 		}
+	}
+	// Fallback: check the catalog for sport-abstraction registered competitions
+	if entry := catalogEntryFor(code); entry != nil {
+		compID := 0
+		if n, err := strconv.Atoi(entry.ID); err == nil {
+			compID = n
+		}
+		compCode := entry.Code
+		if compCode == "" {
+			compCode = entry.ID
+		}
+		return &footballdata.Competition{
+			ID:   compID,
+			Name: entry.Name,
+			Code: compCode,
+			Type: "LEAGUE",
+			CurrentSeason: footballdata.Season{
+				ID:              1,
+				StartDate:       "2026-08-01",
+				EndDate:         "2027-05-31",
+				CurrentMatchday: 10,
+			},
+		}, nil
 	}
 	return nil, fmt.Errorf("competition not found")
 }
 
 func (s *PredictballAPIService) ResolveCompetitionID(ctx context.Context, code string) (string, error) {
+	if SportForCode(code) == models.SportBasketball {
+		return basketballLeagueFor(code).ID, nil
+	}
 	if _, err := strconv.Atoi(code); err == nil {
 		return code, nil
 	}
@@ -150,6 +175,16 @@ func (s *PredictballAPIService) AddCompetition(ctx context.Context, compID strin
 	}
 
 	compIDStr := fmt.Sprint(comp.ID)
+	if err := upsertCompetitionCatalog(models.CompetitionEntry{
+		ID:     compIDStr,
+		Code:   comp.Code,
+		Name:   comp.Name,
+		Sport:  models.SportFootball,
+		Source: models.CompetitionSource{Type: "football-data"},
+	}); err != nil {
+		return nil, fmt.Errorf("failed to write competition catalog: %w", err)
+	}
+
 	leaguesDir := filepath.Join("data", "competitions", compIDStr, "leagues")
 	if err := os.MkdirAll(leaguesDir, 0755); err != nil {
 		return nil, fmt.Errorf("failed to create directory structure for competition %s: %w", compIDStr, err)
@@ -268,9 +303,8 @@ func (s *PredictballAPIService) InitGlobalCasualLeague(ctx context.Context, comp
 }
 
 func (s *PredictballAPIService) DeleteCompetition(ctx context.Context, compCodeOrID string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
+	// Note: s.mu must NOT be held here — ResolveCompetitionID/GetCompetition
+	// read the cache, which takes s.mu.RLock and would deadlock.
 	compIDStr, _ := s.ResolveCompetitionID(ctx, compCodeOrID)
 
 	comp, err := s.GetCompetition(ctx, compCodeOrID)
@@ -278,6 +312,11 @@ func (s *PredictballAPIService) DeleteCompetition(ctx context.Context, compCodeO
 	if err == nil && comp != nil {
 		code = comp.Code
 	}
+
+	// 0. Remove the competition from the unified catalog (resolution above
+	// already used the entry, so removing it now is safe).
+	_ = removeCompetitionCatalogEntry(compCodeOrID)
+	_ = removeCompetitionCatalogEntry(compIDStr)
 
 	// 1. Delete data/competitions/{compIDStr} and code
 	os.RemoveAll(filepath.Join("data", "competitions", compIDStr))
@@ -303,12 +342,13 @@ func (s *PredictballAPIService) DeleteCompetition(ctx context.Context, compCodeO
 
 	// 4. Remove compIDStr from userLeagues.json
 	s.ensureUserLeaguesLoaded()
-	compIDInt, _ := strconv.Atoi(compIDStr)
+	s.mu.Lock()
+	compRef := models.CompetitionIDRef(compIDStr)
 
 	for uidStr, comps := range userLeagues {
 		var newComps []models.UserCompetitionLeagues
 		for _, c := range comps {
-			if c.CompetitionID != compIDInt {
+			if c.CompetitionID != compRef {
 				newComps = append(newComps, c)
 			}
 		}
@@ -326,6 +366,7 @@ func (s *PredictballAPIService) DeleteCompetition(ctx context.Context, compCodeO
 	if bUL, err := json.MarshalIndent(ulData, "", "  "); err == nil {
 		os.WriteFile("data/userLeagues.json", bUL, 0644)
 	}
+	s.mu.Unlock()
 
 	// 5. Remove competition folder from user data
 	if userDirs, err := os.ReadDir(filepath.Join("data", "users")); err == nil {

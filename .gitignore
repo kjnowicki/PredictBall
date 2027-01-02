@@ -38,3 +38,11 @@ api/data
 __debug_bin*
 backend-linux
 api/backend-linux
+
+# Local Graphify output
+/graphify-out/
+
+# Tool temp files
+.qwen/
+hashgen/
+api/hashgen/

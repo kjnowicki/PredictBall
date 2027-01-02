@@ -53,20 +53,12 @@ interface PublicLeague {
 })
 export class CompetitionPage implements OnInit, OnDestroy {
   competitionCode: string | null = null;
+  sport: string = 'football';
   competitionName: string = '';
   competition: Competition | null = null;
   matches: Match[] = [];
   predictions: Record<number, any> = {};
-  private _selectedMatchday: any = 1;
-  get selectedMatchday(): any {
-    return this._selectedMatchday;
-  }
-  set selectedMatchday(val: any) {
-    if (this._selectedMatchday !== val) {
-      this._selectedMatchday = val;
-      this.modifyingCount = 0;
-    }
-  }
+  selectedMatchday: any = 1;
   matchdaySteps: (number | string)[] = [];
   powerupsData: any = null;
   currentMatchdayPowerups: any = { matchdayNumber: 1, doubleScorerMatchId: 0, doubleScorerId: 0, tripleScoreMatchId: 0, reversalMatchId: 0 };
@@ -175,7 +167,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
     
     if (matchesToEnrich.length > 0) {
       const requests = matchesToEnrich.map(m => 
-        this.matchService.getMatch(this.competitionCode!, m.id.toString()).pipe(catchError(() => of(null)))
+        this.matchService.getMatch(this.sport, this.competitionCode!, m.id.toString()).pipe(catchError(() => of(null)))
       );
       
       forkJoin(requests).subscribe({
@@ -204,6 +196,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.sport = this.route.snapshot.data['sport'] || 'football';
     const offset = -new Date().getTimezoneOffset();
     const sign = offset >= 0 ? '+' : '-';
     const absOffset = Math.abs(offset);
@@ -241,7 +234,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
       });
     }
 
-    this.scoringSystemService.getScoringSystem().subscribe({
+    this.scoringSystemService.getScoringSystem(this.sport).subscribe({
       next: sys => {
         this.scoringSystem = sys;
         this.cdr.detectChanges();
@@ -270,6 +263,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
       if (matchdayParam) {
         const mdNum = parseInt(matchdayParam, 10);
         this.selectedMatchday = isNaN(mdNum) ? matchdayParam : mdNum;
+        this.modifyingCount = 0;
         this.updateCurrentMatchdayPowerups();
       }
 
@@ -343,7 +337,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
       });
     }
 
-    this.matchService.getMatchSchedule(this.competitionCode, this.selectedSeason).subscribe({
+    this.matchService.getMatchSchedule(this.sport, this.competitionCode, this.selectedSeason).subscribe({
       next: (matches) => {
         this.matches = Array.isArray(matches) ? matches : [];
 
@@ -393,6 +387,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
             this.selectedMatchday = unfinishedGroup || lastStep || this.matchdaySteps[0] || 1;
           }
         }
+        this.modifyingCount = 0;
 
         this.extractTeams();
         this.enrichMatches();
@@ -503,7 +498,6 @@ export class CompetitionPage implements OnInit, OnDestroy {
       const pref = this.userPreferences[compIdStr] ?? (this.competitionCode ? this.userPreferences[this.competitionCode] : undefined);
       if (pref !== undefined) {
         this.showOnlyMatchOfTheWeek = !!pref;
-        this.cdr.detectChanges();
       }
     }
   }
@@ -533,7 +527,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
           this.newLeagueIsCasual = false;
           this.loadLeagues();
           this.cdr.detectChanges();
-          this.router.navigate(['/competition', this.competitionCode, 'league', newLeague.id]).catch(err => console.error('Navigation error:', err));
+          this.router.navigate([`/${this.sport}/competition`, this.competitionCode, 'league', newLeague.id]).catch(err => console.error('Navigation error:', err));
         },
         error: () => {
           this.isCreatingLeague = false;
@@ -551,7 +545,11 @@ export class CompetitionPage implements OnInit, OnDestroy {
     return list.slice().sort((a, b) => {
       const aMotw = this.casualMatchIds.has(a.id) ? 1 : 0;
       const bMotw = this.casualMatchIds.has(b.id) ? 1 : 0;
-      return bMotw - aMotw;
+      if (aMotw !== bMotw) return bMotw - aMotw;
+      const aTime = new Date(a.startTime).getTime();
+      const bTime = new Date(b.startTime).getTime();
+      if (aTime !== bTime) return aTime - bTime;
+      return a.id - b.id;
     });
   }
 
@@ -569,7 +567,10 @@ export class CompetitionPage implements OnInit, OnDestroy {
     if (teamIds.size > 0) {
       const requests = Array.from(teamIds).map(id => this.teamService.getTeamDetails(id).pipe(catchError(() => of(null))));
       forkJoin(requests).subscribe(teams => {
-        this.teams = teams.filter(t => t !== null).sort((a: any, b: any) => a.name.localeCompare(b.name));
+        this.teams = teams.filter(t => t !== null).sort((a: any, b: any) => {
+          // Natural sort: "Team 2" < "Team 10" (numerical, not alphabetical)
+          return a.name.localeCompare(b.name, undefined, { numeric: true });
+        });
         this.cdr.detectChanges();
       });
     }
@@ -697,6 +698,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
     const idx = this.matchdaySteps.indexOf(this.selectedMatchday);
     if (idx > 0) {
       this.selectedMatchday = this.matchdaySteps[idx - 1];
+      this.modifyingCount = 0;
       this.updateCurrentMatchdayPowerups();
       this.enrichMatches();
       this.router.navigate([], {
@@ -711,6 +713,7 @@ export class CompetitionPage implements OnInit, OnDestroy {
     const idx = this.matchdaySteps.indexOf(this.selectedMatchday);
     if (idx !== -1 && idx < this.matchdaySteps.length - 1) {
       this.selectedMatchday = this.matchdaySteps[idx + 1];
+      this.modifyingCount = 0;
       this.updateCurrentMatchdayPowerups();
       this.enrichMatches();
       this.router.navigate([], {

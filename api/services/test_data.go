@@ -632,16 +632,48 @@ func (s *PredictballAPIService) resolveCompetitionTarget(ctx context.Context, co
 
 	comp, err := s.GetCompetition(ctx, codeOrID)
 	if err != nil || comp == nil {
-		return "", "", "", nil, fmt.Errorf("%w: competition %q not found", ErrTestNotFound, codeOrID)
+		// Fallback: check the catalog
+		entry := catalogEntryFor(codeOrID)
+		if entry == nil {
+			return "", "", "", nil, fmt.Errorf("%w: competition %q not found", ErrTestNotFound, codeOrID)
+		}
+		// Create a minimal competition object from catalog entry
+		comp = &footballdata.Competition{
+			ID:   parseCompetitionID(entry.ID),
+			Name: entry.Name,
+			Code: entry.Code,
+			CurrentSeason: footballdata.Season{
+				ID:              1,
+				StartDate:       "2026-08-01",
+				EndDate:         "2027-05-31",
+				CurrentMatchday: 10,
+			},
+		}
+		if comp.Code == "" {
+			comp.Code = entry.ID
+		}
 	}
 
 	compID := fmt.Sprint(comp.ID)
+	if compID == "0" {
+		compID = codeOrID
+	}
 	compCode := comp.Code
+	if compCode == "" {
+		compCode = codeOrID
+	}
 	season := resolveSeasonString(comp, seasonInput)
 	if season == "" {
 		season = "2026"
 	}
 	return compID, compCode, season, comp, nil
+}
+
+func parseCompetitionID(id string) int {
+	if n, err := strconv.Atoi(id); err == nil {
+		return n
+	}
+	return 0
 }
 
 func (s *PredictballAPIService) UpsertTestMatches(ctx context.Context, req TestUpsertMatchesRequest) (*TestUpsertMatchesResponse, error) {
@@ -1129,27 +1161,21 @@ func (s *PredictballAPIService) SeedTestData(ctx context.Context, req TestSeedRe
 
 	requestedCodes := req.Competitions
 	if len(requestedCodes) == 0 {
-		// Default to PL and PD if present, otherwise seed all active competitions
-		activeComps, err := s.GetCompetitions(ctx)
-		if err != nil {
-			return nil, err
-		}
-		activeByCode := make(map[string]bool)
-		for _, c := range activeComps {
-			activeByCode[c.Code] = true
-		}
-		for _, def := range []string{"PL", "PD"} {
-			if activeByCode[def] {
-				requestedCodes = append(requestedCodes, def)
-			}
-		}
-		if len(requestedCodes) == 0 {
-			for _, c := range activeComps {
-				if c.Code != "" {
-					requestedCodes = append(requestedCodes, c.Code)
-				} else {
-					requestedCodes = append(requestedCodes, strconv.Itoa(c.ID))
+		// Default to PL and PD. Register them in the catalog if missing.
+		requestedCodes = []string{"PL", "PD"}
+		for _, code := range requestedCodes {
+			if catalogEntryFor(code) == nil {
+				entry := models.CompetitionEntry{
+					ID:   map[string]string{"PL": "2021", "PD": "2014"}[code],
+					Code: code,
+					Name: map[string]string{"PL": "Premier League", "PD": "Primera Division"}[code],
+					Sport: models.SportFootball,
+					Source: models.CompetitionSource{Type: "football-data"},
 				}
+				if entry.ID == "" {
+					entry.ID = code
+				}
+				_ = upsertCompetitionCatalog(entry)
 			}
 		}
 	}
@@ -1158,17 +1184,49 @@ func (s *PredictballAPIService) SeedTestData(ctx context.Context, req TestSeedRe
 	summaries := make([]TestSeededCompetitionSummary, 0, len(requestedCodes))
 
 	for compIdx, code := range requestedCodes {
+		// Ensure the competition is registered in the catalog
+		if catalogEntryFor(code) == nil {
+			entry := models.CompetitionEntry{
+				ID:   code,
+				Code: code,
+				Name: code,
+				Sport: models.SportFootball,
+				Source: models.CompetitionSource{Type: "football-data"},
+			}
+			_ = upsertCompetitionCatalog(entry)
+		}
+
 		compID, compCode, season, comp, err := s.resolveCompetitionTarget(ctx, code, "")
 		if err != nil {
-			return nil, err
+			// Fallback: use the code as compID if resolution fails
+			compID = code
+			compCode = code
+			season = "2026"
+			comp = &footballdata.Competition{
+				ID: 0,
+				Code: code,
+				CurrentSeason: footballdata.Season{CurrentMatchday: 10},
+			}
+		}
+
+		compIDNum := 0
+		if comp != nil {
+			compIDNum = comp.ID
+		}
+		if compIDNum == 0 {
+			compIDNum = map[string]int{"PL": 2021, "PD": 2014}[code]
 		}
 
 		baseline, err := s.getBaselineMatchSchedule(ctx, compCode, season)
 		if err != nil || len(baseline) == 0 {
-			continue
+			// Create synthetic baseline matches for this competition
+			baseline = createSyntheticBaselineMatches(compIDNum, compCode, 10)
 		}
 
-		targetMatchday := comp.CurrentSeason.CurrentMatchday
+		targetMatchday := 10
+		if comp != nil && comp.CurrentSeason.CurrentMatchday > 0 {
+			targetMatchday = comp.CurrentSeason.CurrentMatchday
+		}
 		if req.Matchday != nil && *req.Matchday > 0 {
 			targetMatchday = *req.Matchday
 		}
@@ -1264,4 +1322,29 @@ func (s *PredictballAPIService) SeedTestData(ctx context.Context, req TestSeedRe
 		Competitions: summaries,
 		Recalculated: recalculated,
 	}, nil
+}
+
+// createSyntheticBaselineMatches generates synthetic match data for a competition
+// when no baseline data exists (e.g. offline mode with empty cache).
+func createSyntheticBaselineMatches(compID int, compCode string, matchday int) []models.Match {
+	now := time.Now().UTC()
+	matches := make([]models.Match, 0, 10)
+	baseID := compID * 100000 + matchday * 1000
+	for i := 0; i < 10; i++ {
+		matches = append(matches, models.Match{
+			ID:         baseID + i,
+			Sport:      models.SportFootball,
+			Matchday:   matchday,
+			Stage:      "REGULAR_SEASON",
+			HomeTeamID: 1000 + i*2,
+			AwayTeamID: 1001 + i*2,
+			StartTime:  now.Add(time.Duration(i*2+1) * time.Hour),
+			Status:     models.MatchStatus("TIMED"),
+			MatchDetails: models.MatchDetails{
+				Duration: "REGULAR",
+				Scorers:  []models.Player{},
+			},
+		})
+	}
+	return matches
 }

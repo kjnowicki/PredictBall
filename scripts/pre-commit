@@ -1,0 +1,26 @@
+#!/bin/sh
+# Pre-commit hook: ensure all text files end with a newline
+# Install: cp scripts/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+
+missing_eof=0
+
+# Check all staged text files for missing EOF newline
+git diff --cached --name-only --diff-filter=ACM | while read -r file; do
+  # Skip if file doesn't exist (deleted) or is binary
+  [ ! -f "$file" ] && continue
+  if file "$file" | grep -q "text"; then
+    # Check if last character is a newline
+    if [ -n "$(tail -c 1 "$file")" ]; then
+      echo "ERROR: $file does not end with a newline"
+      missing_eof=1
+    fi
+  fi
+done
+
+if [ "$missing_eof" -eq 1 ]; then
+  echo ""
+  echo "Fix: run 'scripts/fix-eof-newlines.sh' to add missing newlines"
+  exit 1
+fi
+
+exit 0

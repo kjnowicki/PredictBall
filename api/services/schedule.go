@@ -86,6 +86,7 @@ func (s *PredictballAPIService) getBaselineMatchSchedule(ctx context.Context, co
 
 		if existingMatch, exists := existingMap[m.ID]; exists {
 			// Merge new schedule info while keeping previous match enrichment
+			existingMatch.Sport = models.SportFootball
 			existingMatch.StartTime = startTime
 			existingMatch.Status = models.MatchStatus(m.Status)
 			existingMatch.Stage = m.Stage
@@ -112,6 +113,7 @@ func (s *PredictballAPIService) getBaselineMatchSchedule(ctx context.Context, co
 
 			updatedSchedule = append(updatedSchedule, models.Match{
 				ID:         m.ID,
+				Sport:      models.SportFootball,
 				Matchday:   m.Matchday,
 				Stage:      m.Stage,
 				HomeTeamID: m.HomeTeam.ID,
@@ -138,6 +140,9 @@ func (s *PredictballAPIService) getBaselineMatchSchedule(ctx context.Context, co
 }
 
 func (s *PredictballAPIService) GetMatchSchedule(ctx context.Context, compCode string, season ...string) ([]models.Match, error) {
+	if SportForCode(compCode) == models.SportBasketball {
+		return s.getBasketballSchedule(ctx, basketballLeagueFor(compCode))
+	}
 	safeCompID, _, safeSeason := s.resolveScheduleKeys(ctx, compCode, season...)
 	baseline, err := s.getBaselineMatchSchedule(ctx, compCode, season...)
 	if err != nil {

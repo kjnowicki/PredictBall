@@ -141,7 +141,7 @@ func (s *TemplateService) GetUserLeagues(ctx context.Context, userID string) (*m
 	return &models.UserLeagues{
 		UserID: 1,
 		Competitions: []models.UserCompetitionLeagues{
-			{CompetitionID: 1, LeagueIDs: []int{1}},
+			{CompetitionID: models.CompetitionIDRef("1"), LeagueIDs: []int{1}},
 		},
 	}, nil
 }
@@ -211,6 +211,10 @@ func (s *TemplateService) GetScoringSystem(ctx context.Context) (*models.Scoring
 	return &models.ScoringSystem{ScoreDif: 1, ScoreExact: 3, ScoreHomeExact: 1, ScoreAwayExact: 1, Scorer: 2}, nil
 }
 
+func (s *TemplateService) GetScoringSystemForSport(ctx context.Context, sport string) (*models.ScoringSystem, error) {
+	return s.GetScoringSystem(ctx)
+}
+
 func (s *TemplateService) GetTeam(ctx context.Context, teamID int) (*footballdata.Team, error) {
 	return &footballdata.Team{
 		ID:          teamID,
@@ -266,6 +270,36 @@ func (s *TemplateService) AdminUpdateDisplayName(ctx context.Context, userID str
 
 func (s *TemplateService) GetStats(ctx context.Context) models.StatsSummary {
 	return GlobalStatsTracker.GetSummary()
+}
+
+func (s *TemplateService) GetCompetitionsForSport(ctx context.Context, sport string) ([]models.CompetitionEntry, error) {
+	return []models.CompetitionEntry{}, nil
+}
+
+func (s *TemplateService) AddBasketballCompetition(ctx context.Context, compID, name, espnSlug string) error {
+	return nil
+}
+
+func (s *TemplateService) GetBasketballGames(ctx context.Context, compID string) (*BasketballGamesResponse, error) {
+	today := time.Now().Format("2006-01-02")
+	return &BasketballGamesResponse{
+		CompetitionID: "NBA",
+		GameDays: []BasketballGameDayDTO{
+			{
+				GameDay: today,
+				Games: []BasketballGameDTO{
+					{
+						ID:        100,
+						GameDay:   today,
+						StartTime: time.Now().Add(3 * time.Hour),
+						Status:    models.StatusScheduled,
+						HomeTeam:  BasketballTeamDTO{ID: 10, Name: "Boston Celtics", ShortName: "Celtics", Abbreviation: "BOS"},
+						AwayTeam:  BasketballTeamDTO{ID: 20, Name: "Los Angeles Lakers", ShortName: "Lakers", Abbreviation: "LAL"},
+					},
+				},
+			},
+		},
+	}, nil
 }
 
 func (s *TemplateService) GetCasualMatchIDs(ctx context.Context, competitionID string, season ...string) ([]int, map[string][]int, error) {

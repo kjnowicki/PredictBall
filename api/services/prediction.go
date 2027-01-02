@@ -94,9 +94,11 @@ func (s *PredictballAPIService) PutPrediction(ctx context.Context, userID string
 
 	matchFound := false
 	validStatus := false
+	var matchedMatch models.Match
 	for _, m := range schedule {
 		if m.ID == prediction.MatchID {
 			matchFound = true
+			matchedMatch = m
 			if (string(m.Status) == "SCHEDULED" || string(m.Status) == "TIMED" || string(m.Status) == "LINEUPS-READY") && m.StartTime.After(time.Now()) {
 				validStatus = true
 			}
@@ -110,6 +112,11 @@ func (s *PredictballAPIService) PutPrediction(ctx context.Context, userID string
 
 	if !validStatus {
 		return nil, fmt.Errorf("predictions are locked for matches that have already started")
+	}
+
+	if prediction.Winner != 0 && SportForCode(resolvedCompID) == models.SportBasketball &&
+		prediction.Winner != matchedMatch.HomeTeamID && prediction.Winner != matchedMatch.AwayTeamID {
+		return nil, fmt.Errorf("winner must be one of the two teams playing in the match")
 	}
 
 	s.mu.Lock()

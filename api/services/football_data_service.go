@@ -124,6 +124,11 @@ func mockCompetitionsResponse() *CompetitionsResponse {
 
 func mockMatchesResponse(compCode string) *MatchesResponse {
 	now := time.Now().UTC()
+	// Generate unique match IDs based on compCode hash so different
+	// competitions don't collide in the test data store.
+	h := fnv.New32a()
+	h.Write([]byte(compCode))
+	baseID := int(h.Sum32() % 100000) * 1000
 	return &MatchesResponse{
 		Competition: footballdata.Competition{
 			ID:   2021,
@@ -132,7 +137,7 @@ func mockMatchesResponse(compCode string) *MatchesResponse {
 		},
 		Matches: []footballdata.Match{
 			{
-				ID:       1,
+				ID:       baseID + 1,
 				Matchday: 1,
 				UtcDate:  now.Add(24 * time.Hour).Format(time.RFC3339),
 				Status:   "SCHEDULED",
@@ -140,7 +145,7 @@ func mockMatchesResponse(compCode string) *MatchesResponse {
 				AwayTeam: footballdata.MatchTeam{ID: 20, Name: "Mock Man City", ShortName: "Man City", Tla: "MCI"},
 			},
 			{
-				ID:       2,
+				ID:       baseID + 2,
 				Matchday: 1,
 				UtcDate:  now.Add(48 * time.Hour).Format(time.RFC3339),
 				Status:   "SCHEDULED",
