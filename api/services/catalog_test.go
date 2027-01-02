@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -56,6 +57,62 @@ func TestAddBasketballCompetition_RegistersCatalogEntryAndLeague(t *testing.T) {
 	}
 	if len(entries) != 1 || entries[0].ID != "NBA" || entries[0].Name != "National Basketball Association" || entries[0].Source.Slug != "nba" {
 		t.Errorf("GetCompetitionsForSport = %+v, want the registered NBA league", entries)
+	}
+}
+
+func TestValidateCompetitionID(t *testing.T) {
+	valid := []string{
+		"NBA",
+		"WNBA",
+		"PL",
+		"2001",
+		"mens_college",
+		"A-B-1",
+		strings.Repeat("a", 64),
+	}
+	for _, id := range valid {
+		if err := ValidateCompetitionID(id); err != nil {
+			t.Errorf("ValidateCompetitionID(%q) = %v, want nil", id, err)
+		}
+	}
+
+	invalid := []string{
+		"",
+		"   ",
+		"../evil",
+		"league/sub",
+		`back\slash`,
+		"NBA ",
+		" NBA",
+		"NBA!",
+		"a\x00b",
+		strings.Repeat("a", 65),
+	}
+	for _, id := range invalid {
+		if err := ValidateCompetitionID(id); !errors.Is(err, ErrInvalidCompetitionID) {
+			t.Errorf("ValidateCompetitionID(%q) = %v, want ErrInvalidCompetitionID", id, err)
+		}
+	}
+}
+
+func TestAddBasketballCompetition_RejectsUnsafeID(t *testing.T) {
+	svc, _ := newBasketballTestService(t, func(req *http.Request) *http.Response {
+		t.Error("no upstream request should be made for an unsafe competition id")
+		return jsonResponse(http.StatusOK, `{}`)
+	})
+
+	for _, id := range []string{"../evil", "league/sub", `back\slash`, strings.Repeat("x", 65)} {
+		err := svc.AddBasketballCompetition(context.Background(), id, "Name", "slug")
+		if !errors.Is(err, ErrInvalidCompetitionID) {
+			t.Errorf("AddBasketballCompetition(%q) = %v, want ErrInvalidCompetitionID", id, err)
+		}
+	}
+
+	if entries := readCatalogFile(t); len(entries) != 0 {
+		t.Errorf("catalog must remain empty after rejected registrations, got %+v", entries)
+	}
+	if _, err := os.Stat(filepath.Join("data", "competitions")); !os.IsNotExist(err) {
+		t.Errorf("no competition directories should be created for unsafe ids, stat err = %v", err)
 	}
 }
 

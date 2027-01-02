@@ -2,14 +2,46 @@ package services
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"predictball_api/models"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
 )
 
 const competitionCatalogFile = "data/competitions.json"
+
+// ErrInvalidCompetitionID marks a registration failure caused by an unsafe
+// competition id; handlers map it to HTTP 400 instead of 500.
+var ErrInvalidCompetitionID = errors.New("invalid competition id")
+
+// maxCompetitionIDLength caps ids that become directory names under
+// data/competitions/ and cache file names.
+const maxCompetitionIDLength = 64
+
+// competitionIDPattern allows only characters that are safe in filesystem
+// paths and upstream URLs: no path separators, no dot segments, no
+// whitespace or control characters.
+var competitionIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+// ValidateCompetitionID reports whether id is safe to embed in filesystem
+// paths. Competition ids become directory names under data/competitions/
+// (league, schedule and cache files), so ids containing path separators,
+// dot segments or other non-id characters are rejected.
+func ValidateCompetitionID(id string) error {
+	switch {
+	case strings.TrimSpace(id) == "":
+		return fmt.Errorf("%w: id is required", ErrInvalidCompetitionID)
+	case len(id) > maxCompetitionIDLength:
+		return fmt.Errorf("%w: must be at most %d characters", ErrInvalidCompetitionID, maxCompetitionIDLength)
+	case !competitionIDPattern.MatchString(id):
+		return fmt.Errorf("%w: only letters, digits, underscores and hyphens are allowed", ErrInvalidCompetitionID)
+	}
+	return nil
+}
 
 var (
 	catalogCache     []models.CompetitionEntry

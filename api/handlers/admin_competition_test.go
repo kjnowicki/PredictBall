@@ -60,6 +60,51 @@ func TestHandleAddCompetition_BasketballSport(t *testing.T) {
 	}
 }
 
+func TestHandleAddCompetition_RejectsUnsafeCompetitionID(t *testing.T) {
+	unsafeIDs := []string{
+		"../evil",
+		"league/sub",
+		`back\slash`,
+		"NBA ",
+		"a\x00b",
+		strings.Repeat("a", 65),
+	}
+	for _, id := range unsafeIDs {
+		for _, sport := range []string{"basketball", "football"} {
+			stub := &stubAdminCompetitionService{}
+			h := &APIHandler{Service: stub}
+
+			body, err := json.Marshal(map[string]string{"id": id, "sport": sport})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := newAdminAddCompetitionRequest(t, string(body))
+			rec := httptest.NewRecorder()
+			h.HandleAddCompetition(rec, req)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("id %q sport %q: status = %d, want 400 (body: %s)", id, sport, rec.Code, rec.Body.String())
+			}
+			if len(stub.basketballCalls) != 0 || stub.footballID != "" {
+				t.Errorf("id %q sport %q: no service method should be called for an unsafe id", id, sport)
+			}
+		}
+	}
+}
+
+func TestHandleAddCompetition_ServiceValidationErrorIs400(t *testing.T) {
+	stub := &stubAdminCompetitionService{basketballErr: services.ErrInvalidCompetitionID}
+	h := &APIHandler{Service: stub}
+
+	req := newAdminAddCompetitionRequest(t, `{"id":"NBA","sport":"basketball"}`)
+	rec := httptest.NewRecorder()
+	h.HandleAddCompetition(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 for a service validation error (body: %s)", rec.Code, rec.Body.String())
+	}
+}
+
 func TestHandleAddCompetition_UnknownSportRejected(t *testing.T) {
 	stub := &stubAdminCompetitionService{}
 	h := &APIHandler{Service: stub}

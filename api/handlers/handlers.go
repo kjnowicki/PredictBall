@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -891,6 +892,12 @@ func (h *APIHandler) HandleAddCompetition(w http.ResponseWriter, r *http.Request
 		http.Error(w, "bad request: id is required", http.StatusBadRequest)
 		return
 	}
+	// The id becomes a directory name under data/competitions/; reject
+	// anything unsafe before it reaches the service layer.
+	if err := services.ValidateCompetitionID(req.ID); err != nil {
+		http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+		return
+	}
 
 	sport := strings.ToLower(strings.TrimSpace(req.Sport))
 	if sport == "" {
@@ -907,7 +914,11 @@ func (h *APIHandler) HandleAddCompetition(w http.ResponseWriter, r *http.Request
 		WriteJSON(w, http.StatusOK, comp)
 	case models.SportBasketball:
 		if err := h.Service.AddBasketballCompetition(r.Context(), req.ID, req.Name, req.Slug); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			status := http.StatusInternalServerError
+			if errors.Is(err, services.ErrInvalidCompetitionID) {
+				status = http.StatusBadRequest
+			}
+			http.Error(w, err.Error(), status)
 			return
 		}
 		WriteJSON(w, http.StatusOK, map[string]string{

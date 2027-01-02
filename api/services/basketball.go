@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -46,8 +47,8 @@ func basketballLeagueFor(code string) *BasketballLeague {
 // catalog and creates its global league file. Name and slug default to the
 // competition ID (slug lower-cased) when empty.
 func (s *PredictballAPIService) AddBasketballCompetition(ctx context.Context, compID, name, espnSlug string) error {
-	if strings.TrimSpace(compID) == "" {
-		return fmt.Errorf("competition id is required")
+	if err := ValidateCompetitionID(compID); err != nil {
+		return err
 	}
 	if strings.TrimSpace(name) == "" {
 		name = compID
@@ -341,6 +342,13 @@ func (s *PredictballAPIService) getBasketballScheduleWithTeams(ctx context.Conte
 // ensureBasketballLeagueData creates the global league file for a basketball
 // competition so the points updater and join flows work out of the box.
 func (s *PredictballAPIService) ensureBasketballLeagueData(compID string) {
+	// compID becomes a filesystem path segment; refuse anything that is not a
+	// plain id (defense in depth — registration validates ids as well).
+	if !competitionIDPattern.MatchString(compID) {
+		log.Printf("ensureBasketballLeagueData: ignoring unsafe competition id %q", compID)
+		return
+	}
+
 	leagueFile := filepath.Join("data", "competitions", compID, "leagues", "0.json")
 	if _, err := os.Stat(leagueFile); err == nil {
 		return
